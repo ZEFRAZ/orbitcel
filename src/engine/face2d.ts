@@ -36,40 +36,57 @@ export function drawCylindricalEars(opts: {
   const frontCos = Math.cos(yawRad);
   const facingX = -Math.sin(yawRad);
   const absF = Math.abs(facingX);
-  const earY = cy + 5.5 * u;
-  const baseRy = 10.2 * u;
+  const earY = cy + 4.5 * u;
+  const baseRy = 11.6 * u;
   // Smooth continuous side-profile ear zone (zero abrupt pop!)
   const isSideProfileZone = absF > 0.64 && frontCos > -0.28;
 
   for (const phiDeg of [90, -90] as const) {
     const rel = rad(phiDeg) - yawRad;
     const depthCos = Math.cos(rel);
-    if (depthCos < -0.22) continue;
+    if (depthCos < -0.35) continue;
 
     const isFrontEar = isSideProfileZone && depthCos > 0.34;
     if ((layer === 'front' && !isFrontEar) || (layer === 'behind' && isFrontEar)) continue;
 
-    const edgeX = cx + Math.sin(rel) * headRx * 0.94;
-    // Place ear canal comfortably back on the side skull (`0.26 * headRx`) so cheek between eye & ear stays spacious at 68°–90°!
+    // Front-facing (`0°`) ears protrude clearly & adorably outside head outline (like RT 07 studio style!)
+    const edgeX = cx + Math.sin(rel) * headRx * 1.035;
     const canalX = cx - facingX * headRx * 0.26;
     const rawT = clamp((absF - 0.68) / 0.26, 0, 1);
     const blend = isFrontEar ? rawT * rawT * (3 - 2 * rawT) : 0;
     const ex = lerp(edgeX, canalX, blend);
-    const erx = lerp(6.8, 8.2, clamp(depthCos, 0, 1)) * clamp((depthCos + 0.28) / 0.45, 0.48, 1) * u;
-    const ery = clamp(baseRy, headRy * 0.16, headRy * 0.25);
 
-    p.ell(ex, earY, erx, ery, skinColor, ow * 0.72);
-    if (isFrontEar && p.pass !== 'depth') {
-      const curlDir = facingX >= 0 ? -1 : 1;
-      p.arc(
-        ex + curlDir * erx * 0.10,
-        earY + 0.8 * u,
-        erx * 0.42,
-        ery * 0.46,
-        curlDir > 0 ? -55 : 125,
-        curlDir > 0 ? 65 : 235,
-        1.8 * u
-      );
+    // Keep full readable ear width at 0° (`depthCos === 0`), only tapering softly as ear wraps behind head!
+    const visScale = clamp((depthCos + 0.42) / 0.42, 0.45, 1.0);
+    const erx = (isFrontEar ? lerp(7.8, 8.6, clamp(depthCos, 0, 1)) : 10.2 * visScale) * u;
+    const ery = clamp(baseRy * (isFrontEar ? 0.90 : 1.03), headRy * 0.19, headRy * 0.28);
+
+    p.ell(ex, earY, erx, ery, skinColor, ow * 0.80);
+    if (p.pass !== 'depth') {
+      if (isFrontEar) {
+        const curlDir = facingX >= 0 ? -1 : 1;
+        p.arc(
+          ex + curlDir * erx * 0.10,
+          earY + 0.8 * u,
+          erx * 0.42,
+          ery * 0.46,
+          curlDir > 0 ? -55 : 125,
+          curlDir > 0 ? 65 : 235,
+          1.9 * u
+        );
+      } else if (depthCos > -0.15) {
+        // Cute inner ear helix curve visible in front & 3/4 view (matching reference art!)
+        const sideSign = Math.sign(Math.sin(rel) || (phiDeg > 0 ? 1 : -1));
+        p.arc(
+          ex + sideSign * erx * 0.16,
+          earY + 0.5 * u,
+          erx * 0.44,
+          ery * 0.46,
+          sideSign > 0 ? -62 : 118,
+          sideSign > 0 ? 62 : 242,
+          1.95 * u
+        );
+      }
     }
   }
 }
@@ -92,6 +109,8 @@ export interface FaceDrawOptions {
   beard?: StudioBeardKind;
   facialHairColor?: string;
   springLagPx?: number;
+  plesterPipi?: boolean;
+  tahiLalat?: boolean;
 }
 
 /**
@@ -117,6 +136,8 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
     beard = 'none',
     facialHairColor = '#2b201c',
     springLagPx = 0,
+    plesterPipi = false,
+    tahiLalat = false,
   } = opts;
   if (p.pass === 'depth') return;
 
@@ -148,8 +169,9 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
   const edgeFade = clamp((cosY + 0.18) / 0.28, 0, 1);
   g.globalAlpha *= edgeFade;
 
-  // 1. CHEEK BLUSH
+  // 1. CHEEK BLUSH + OPTIONAL PLESTER PIPI (BAND-AID) & TAHI LALAT (BEAUTY MARK)
   if (!isLineart && expr.blush > 0.02) {
+    g.save();
     g.fillStyle = `rgba(232, 118, 110, ${(expr.blush * 0.42).toFixed(3)})`;
     if (showLeftEye) {
       g.beginPath();
@@ -161,6 +183,32 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
       g.ellipse(rightEyeX + 10 * u * compress, eyeY + 13 * u, 11 * u * compress, 6 * u, 0, 0, Math.PI * 2);
       g.fill();
     }
+    g.restore();
+  }
+
+  if (plesterPipi && showRightEye) {
+    const px = rightEyeX + 7 * u * compress;
+    const py = eyeY + 16 * u;
+    g.save();
+    g.translate(px, py);
+    g.rotate(rad(-18));
+    p.poly(
+      [
+        [-11 * u * compress, -4.5 * u],
+        [11 * u * compress, -4.5 * u],
+        [11 * u * compress, 4.5 * u],
+        [-11 * u * compress, 4.5 * u],
+      ],
+      '#f2d6a6',
+      2.1 * u
+    );
+    p.dot(-2.5 * u * compress, 0, 1.1 * u, '#8c6e4a');
+    p.dot(2.5 * u * compress, 0, 1.1 * u, '#8c6e4a');
+    g.restore();
+  }
+
+  if (tahiLalat && showRightEye) {
+    p.dot(rightEyeX + 2.5 * u * compress, eyeY + 18 * u, 2.7 * u, p.ink);
   }
 
   // 2. WHITE-SCLERA STUDIO EYES (Refined horizontal aspect in side profile so eyes stay appealing!)

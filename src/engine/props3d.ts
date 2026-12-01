@@ -429,6 +429,79 @@ export class Props3DManager {
         this.addPart(g, new THREE.CylinderGeometry(0.042, 0.032, 0.062, 10), 0xf4f0e6, { pos: [0.10, 0.075, -0.07], outline: 1.12 });
         break;
       }
+
+      case 'senter_ronda': {
+        // Pak Hansip patrol flashlight: black cylindrical grip + flared head + glowing yellow beam lens!
+        this.addPart(g, new THREE.CylinderGeometry(0.042, 0.038, 0.26, 12), 0x2a2e38, { pos: [0, 0.08, 0], outline: 1.12 });
+        this.addPart(g, new THREE.CylinderGeometry(0.078, 0.046, 0.10, 14), 0x3b424f, { pos: [0, 0.24, 0], outline: 1.1 });
+        this.addPart(g, new THREE.CylinderGeometry(0.068, 0.068, 0.022, 14), 0xffe46b, { pos: [0, 0.295, 0], emissive: 0xffc633, noOutline: true });
+        this.addPart(g, new THREE.BoxGeometry(0.028, 0.055, 0.024), 0xe64838, { pos: [0, 0.14, 0.044], outline: 1.15 });
+        break;
+      }
+
+      case 'tongkat_kakek': {
+        // Mbah Karto curved wooden walking cane with rubber tip!
+        this.addPart(g, new THREE.CylinderGeometry(0.024, 0.021, 0.86, 10), 0x7a4a24, { pos: [0, -0.34, 0], outline: 1.15 });
+        this.addPart(g, new THREE.CylinderGeometry(0.026, 0.028, 0.06, 10), 0x26242c, { pos: [0, -0.78, 0], outline: 1.14 });
+        // Curved J-hook top grip
+        this.addPart(g, new THREE.TorusGeometry(0.078, 0.024, 10, 18, Math.PI), 0x7a4a24, {
+          pos: [0.078, 0.09, 0],
+          outline: 1.14,
+        });
+        this.addPart(g, new THREE.SphereGeometry(0.025, 8, 8), 0x5c361a, { pos: [0.156, 0.09, 0], outline: 1.15 });
+        break;
+      }
+
+      case 'amplop_tebal': {
+        // Pak Haji thick kraft envelope with front V-flap & round wax seal!
+        this.addPart(g, new THREE.BoxGeometry(0.32, 0.21, 0.052), 0xe8c474, { pos: [0, 0.10, 0], outline: 1.07 });
+        this.addPart(g, new THREE.ConeGeometry(0.18, 0.13, 3), 0xdcb45c, {
+          pos: [0, 0.14, 0.026],
+          rot: [0, 0, Math.PI],
+          scale: [1.0, 0.72, 0.12],
+          outline: 1.08,
+        });
+        this.addPart(g, new THREE.CylinderGeometry(0.042, 0.042, 0.018, 14), 0xc9743e, {
+          pos: [0, 0.09, 0.032],
+          rot: [Math.PI / 2, 0, 0],
+          outline: 1.12,
+        });
+        break;
+      }
+
+      case 'rengginang': {
+        // Ibu Warung & Oma Lily crispy bumpy puffed-rice cracker!
+        this.addPart(g, new THREE.CylinderGeometry(0.165, 0.165, 0.044, 14), 0xdca032, {
+          pos: [0, 0.13, 0],
+          rot: [Math.PI / 2, 0, 0],
+          outline: 1.08,
+        });
+        const grains: Array<[number, number, number, number]> = [
+          [-0.08, 0.18, 0.024, 0.4],
+          [0.06, 0.21, 0.024, -0.5],
+          [-0.01, 0.14, 0.026, 0.2],
+          [0.09, 0.12, 0.024, 0.8],
+          [-0.09, 0.08, 0.024, -0.4],
+          [0.02, 0.05, 0.025, 0.6],
+          [-0.12, 0.14, 0.018, 0.1],
+          [0.12, 0.16, 0.018, -0.3],
+          [0.0, 0.23, 0.018, 0.9],
+          [-0.04, 0.03, 0.018, -0.7],
+        ];
+        for (const [gx, gy, gz, gr] of grains) {
+          this.addPart(g, new THREE.CapsuleGeometry(0.022, 0.042, 4, 6), 0xf6e4a4, {
+            pos: [gx, gy, gz],
+            rot: [0, 0, gr],
+            noOutline: true,
+          });
+          this.addPart(g, new THREE.CapsuleGeometry(0.022, 0.042, 4, 6), 0xf0d68c, {
+            pos: [gx, gy, -gz],
+            rot: [0, 0, -gr],
+            noOutline: true,
+          });
+        }
+        break;
+      }
     }
 
     return g;

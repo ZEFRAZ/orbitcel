@@ -13,6 +13,8 @@ function isHandShaftProp(prop: Exclude<PropId, 'auto' | 'none'>): boolean {
     case 'spyglass_brass':
     case 'lantern_oil':
     case 'bottle':
+    case 'senter_ronda':
+    case 'tongkat_kakek':
       return true;
     default:
       return false;
@@ -390,6 +392,53 @@ export function drawStudioProp2D(opts: {
     const ry = rHand[1];
     p.stroke([[rx - 14 * u, ry + 12 * u], [rx + 18 * u, ry - 26 * u]], 3.2 * u);
     p.ell(rx + 18 * u, ry - 30 * u, 13 * u, 6 * u, '#faf6ee', 2.2 * u, 0, 360, -48);
+    g.restore();
+    return;
+  }
+
+  if (prop === 'senter_ronda') {
+    const sx = rHand[0];
+    const sy = rHand[1];
+    p.poly(rrect(sx - 8 * u, sy - 20 * u, sx + 8 * u, sy + 18 * u, 3 * u), '#2a2e38', 2.4 * u);
+    p.poly([[sx - 14 * u, sy - 34 * u], [sx + 14 * u, sy - 34 * u], [sx + 9 * u, sy - 18 * u], [sx - 9 * u, sy - 18 * u]], '#424a58', 2.4 * u);
+    p.poly(rrect(sx - 12 * u, sy - 39 * u, sx + 12 * u, sy - 32 * u, 2 * u), '#ffe46b', 2.0 * u);
+    g.restore();
+    return;
+  }
+
+  if (prop === 'tongkat_kakek') {
+    const tx = rHand[0];
+    const ty = rHand[1];
+    p.band([[tx, ty], [tx, kin.soleY - 2 * u]], '#7a4a24', 9.5 * u, 2.4 * u, 'round');
+    p.arc(tx + 14 * u, ty + 2 * u, 14 * u, 14 * u, 180, 360, 9.5 * u, '#7a4a24');
+    p.arc(tx + 14 * u, ty + 2 * u, 14 * u, 14 * u, 180, 360, 2.2 * u);
+    g.restore();
+    return;
+  }
+
+  if (prop === 'amplop_tebal') {
+    const ex = rHand[0];
+    const ey = rHand[1] - 4 * u;
+    p.poly(rrect(ex - 26 * u, ey - 17 * u, ex + 26 * u, ey + 17 * u, 3 * u), '#e8c474', 2.6 * u);
+    p.stroke([[ex - 25 * u, ey - 15 * u], [ex, ey + 2 * u], [ex + 25 * u, ey - 15 * u]], 2.2 * u);
+    p.ell(ex, ey + 2 * u, 7.5 * u, 7.5 * u, '#c9743e', 2.0 * u);
+    g.restore();
+    return;
+  }
+
+  if (prop === 'rengginang') {
+    const rx = rHand[0];
+    const ry = rHand[1] - 12 * u;
+    p.ell(rx, ry, 25 * u, 23 * u, '#dca032', 2.8 * u);
+    if (p.pass !== 'depth' && p.pass !== 'lineart') {
+      const pts: Array<[number, number, number]> = [
+        [-11, -9, 25], [4, -12, -35], [13, -3, 15], [-13, 3, -20], [0, -1, 40],
+        [9, 9, -45], [-6, 11, 30], [-2, 6, -10], [11, -11, 60],
+      ];
+      for (const [dx, dy, ang] of pts) {
+        p.ell(rx + dx * u, ry + dy * u, 5.5 * u, 2.8 * u, '#f6e4a4', 1.1 * u, 0, 360, ang);
+      }
+    }
     g.restore();
     return;
   }

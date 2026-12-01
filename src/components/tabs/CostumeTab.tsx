@@ -187,12 +187,12 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
         ))}
       </div>
 
-      {/* 1. 20 VISUAL STUDIO CAST PRESETS */}
+      {/* 1. 28 VISUAL STUDIO CAST PRESETS */}
       {filter === 'cast' && (
         <div className="section-block">
           <div className="section-heading">
             <span>Preset Cast Animasi Studio</span>
-            <span className="tabular">20 KARAKTER</span>
+            <span className="tabular">{presetOptions.length} KARAKTER</span>
           </div>
           <VisualTileGrid
             options={presetOptions}
@@ -359,6 +359,19 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               onChange={(eyewear) => onStudioChange({ eyewear })}
             />
           </VisualAccordion>
+
+          <div className="control-grid-2">
+            <ToggleItem
+              label="Plester pipi"
+              checked={Boolean(studio.plesterPipi)}
+              onToggle={() => onStudioChange({ plesterPipi: !studio.plesterPipi })}
+            />
+            <ToggleItem
+              label="Tahi lalat"
+              checked={Boolean(studio.tahiLalat)}
+              onToggle={() => onStudioChange({ tahiLalat: !studio.tahiLalat })}
+            />
+          </div>
         </>
       )}
 
@@ -485,7 +498,7 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               renderThumb={(id: StudioSleeveKind) => renderSleeveThumb(id, studio.topColor, studio.skinColor)}
               onChange={(sleeveKind) => onStudioChange({ sleeveKind })}
             />
-            <div className="section-heading" style={{ margin: '10px 0 4px' }}>Alas Kaki 360° (6)</div>
+            <div className="section-heading" style={{ margin: '10px 0 4px' }}>Alas Kaki 360° ({FOOTWEAR_OPTIONS.length})</div>
             <VisualTileGrid
               options={FOOTWEAR_OPTIONS}
               value={studio.footwearKind}
@@ -764,7 +777,7 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
             </div>
           </div>
 
-          <VisualAccordion title="Aksesori Kostum Modular" count={17} activeLabel="Rompi, Jubah, Keris, Tas, dll.">
+          <VisualAccordion title="Aksesori Kostum Modular" count={21} activeLabel="Rompi, Handuk, Selempang, Plester, dll.">
             <div className="control-grid-2">
               <ToggleItem label="Rompi luar" checked={studio.vestOpen} onToggle={() => onStudioChange({ vestOpen: !studio.vestOpen })} />
               <ToggleItem label="Kancing ganda" checked={studio.doubleBreasted} onToggle={() => onStudioChange({ doubleBreasted: !studio.doubleBreasted })} />
@@ -776,6 +789,8 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               <ToggleItem label="Keris pinggang" checked={studio.kerisHilt} onToggle={() => onStudioChange({ kerisHilt: !studio.kerisHilt })} />
               <ToggleItem label="Jam saku" checked={studio.pocketWatch} onToggle={() => onStudioChange({ pocketWatch: !studio.pocketWatch })} />
               <ToggleItem label="Selempang tenun" checked={studio.diagonalShawl} onToggle={() => onStudioChange({ diagonalShawl: !studio.diagonalShawl })} />
+              <ToggleItem label="Selempang Hansip" checked={Boolean(studio.selempangHansip)} onToggle={() => onStudioChange({ selempangHansip: !studio.selempangHansip })} />
+              <ToggleItem label="Handuk bahu" checked={Boolean(studio.handukBahu)} onToggle={() => onStudioChange({ handukBahu: !studio.handukBahu })} />
               <ToggleItem label="Selendang bahu" checked={studio.shoulderShawl} onToggle={() => onStudioChange({ shoulderShawl: !studio.shoulderShawl })} />
               <ToggleItem label="Syal merah" checked={studio.scarf} onToggle={() => onStudioChange({ scarf: !studio.scarf })} />
               <ToggleItem label="Kerah bulu" checked={studio.furCollar} onToggle={() => onStudioChange({ furCollar: !studio.furCollar })} />
@@ -783,6 +798,8 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               <ToggleItem label="Jubah punggung" checked={studio.cape} onToggle={() => onStudioChange({ cape: !studio.cape })} />
               <ToggleItem label="Tas selempang" checked={studio.slingBag} onToggle={() => onStudioChange({ slingBag: !studio.slingBag })} />
               <ToggleItem label="Sarung tangan" checked={studio.gloves} onToggle={() => onStudioChange({ gloves: !studio.gloves })} />
+              <ToggleItem label="Plester pipi" checked={Boolean(studio.plesterPipi)} onToggle={() => onStudioChange({ plesterPipi: !studio.plesterPipi })} />
+              <ToggleItem label="Tahi lalat" checked={Boolean(studio.tahiLalat)} onToggle={() => onStudioChange({ tahiLalat: !studio.tahiLalat })} />
             </div>
             {(studio.cape || studio.gloves) && (
               <div className="color-chip-row" style={{ marginTop: 8 }}>

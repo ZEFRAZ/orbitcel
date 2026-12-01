@@ -203,6 +203,21 @@ export function drawFootwear360(opts: {
     return;
   }
 
+  if (footwearKind === 'sandal_jepit') {
+    // Classic Indonesian rubber flip-flops (white/light foam sole + crisp V-strap over bare foot!)
+    p.poly(bPts, skinCol, outlineW * 0.85);
+    // Flat white-trimmed rubber sole extending slightly beyond heel & toes
+    p.band([[leftX - 1.5 * u, soleY - 1.2 * u], [rightX + 1.5 * u, soleY - 1.2 * u]], '#f4f2ec', 5.2 * u, 1.5 * u, 'round');
+    p.band([[leftX - 0.5 * u, soleY + 0.6 * u], [rightX + 0.5 * u, soleY + 0.6 * u]], bootCol, 2.2 * u, 0, 'round');
+    // Signature Y / V rubber jepit strap peaking at mid-arch!
+    const peakX = bx + toeExt * 0.25;
+    const peakY = ankleTopY + 3.5 * u;
+    p.band([[leftX + 2 * u, soleY - 2.4 * u], [peakX, peakY]], bootCol, 3.8 * u, 1.2 * u, 'round');
+    p.band([[rightX - 2 * u, soleY - 2.4 * u], [peakX, peakY]], bootCol, 3.8 * u, 1.2 * u, 'round');
+    g.restore();
+    return;
+  }
+
   if (footwearKind === 'clogs_kayu') {
     const clogTipRaise = sideDir * 4.5 * u;
     const tipSideX = toeIsRight ? rightX + 3 * u : leftX - 3 * u;
@@ -459,16 +474,17 @@ export function drawStudioBottomGarment(opts: {
   const leftEdge = curve(wL, [midMinX, midY], [hemMinX, hemYL], 9);
   const rightEdge = curve([hemMaxX, hemYR], [midMaxX, midY], wR, 9);
 
-  // Build organic pleated / draped bottom hem wave
+  // Build smooth organic draped bottom hem (gentle studio curve at rest, subtle cloth ripples only during wide strides!)
   const hemPts: P2[] = [];
-  const pleatCount = bk === 'rok_aline' ? 4 : bk === 'sarung_setengah' ? 3 : 2;
-  const hemSteps = pleatCount * 4;
-  const pleatAmp = (bk === 'rok_aline' ? 4.4 : bk === 'rok_span' ? 1.8 : 2.6) * u * (1 + clamp(strideSpread / (90 * u), 0, 0.5));
+  const pleatCount = bk === 'rok_aline' ? 3 : 2;
+  const hemSteps = 14;
+  const strideRip = clamp((strideSpread - 28 * u) / (70 * u), 0, 1);
+  const pleatAmp = (bk === 'rok_aline' ? lerp(0.9, 2.8, strideRip) : bk === 'rok_span' ? 0.6 : lerp(0.8, 2.2, strideRip)) * u;
 
   for (let i = 1; i < hemSteps; i++) {
     const t = i / hemSteps;
     const hx = lerp(hemMinX, hemMaxX, t);
-    const archY = Math.sin(t * Math.PI) * (bk === 'rok_aline' ? 7.5 : 5.5) * u;
+    const archY = Math.sin(t * Math.PI) * (bk === 'rok_aline' ? 6.5 : 4.2) * u;
     const waveY = Math.sin(t * Math.PI * pleatCount * 2) * pleatAmp;
     const hy = lerp(hemYL, hemYR, t) + archY + waveY;
     hemPts.push([hx, hy]);
@@ -505,7 +521,8 @@ export function drawStudioBottomGarment(opts: {
     clothHalfW * 0.94,
     u,
     bodyYawRad,
-    studio.hatAccent || '#f2c85b'
+    studio.hatAccent || '#f2c85b',
+    studio
   );
 
   p.clip(clothPts, () => {
@@ -578,9 +595,11 @@ function drawBottomPatternCylindrical(
   cylR: number,
   u: number,
   bodyYawRad: number,
-  accent: string
+  accent: string,
+  studio?: StudioCostumeState
 ): void {
-  if (pat === 'none' || p.pass === 'depth' || p.pass === 'lineart') return;
+  const echoDasterBunga = pat === 'none' && studio?.torsoPattern === 'daster_bunga';
+  if ((pat === 'none' && !echoDasterBunga) || p.pass === 'depth' || p.pass === 'lineart') return;
 
   const cyl = (phiDeg: number) => {
     const a = rad(phiDeg) - bodyYawRad;
@@ -589,6 +608,68 @@ function drawBottomPatternCylindrical(
   };
 
   p.clip(clipPts, () => {
+    if (echoDasterBunga && studio) {
+      // Seamless continuation of Ibu Warung / Ibu Gamis 5-petal cartoon daisies down the flowing skirt!
+      const petalCol = studio.secondaryColor || '#fff6e4';
+      const centerCol = studio.topColor === '#D67B28' ? '#8c4c18' : '#f2c84b';
+      let row = 0;
+      for (let sy = topY + 18 * u; sy < botY + 8 * u; sy += 26 * u) {
+        const phiOffset = (row % 2) * 18;
+        for (let ph = -140 + phiOffset; ph <= 140; ph += 36) {
+          const cp = cyl(ph);
+          if (!cp.vis) continue;
+          const r = 4.2 * u;
+          for (let k = 0; k < 5; k++) {
+            const ang = (k * Math.PI * 2) / 5 - Math.PI / 2;
+            p.ell(cp.x + Math.cos(ang) * r * 1.05 * cp.cos, sy + Math.sin(ang) * r * 1.05, r * 0.72 * cp.cos, r * 0.72, petalCol, 0);
+          }
+          p.ell(cp.x, sy, r * 0.52 * cp.cos, r * 0.52, centerCol, 0);
+        }
+        row++;
+      }
+      return;
+    }
+
+    if (pat === 'sarung_kotak_rt') {
+      // Authentic Indonesian Plaid Sarung (Mbah Karto maroon/cream & Pak Haji emerald/white checks + center tumpal panel!)
+      const checkCol = studio?.bottomColor === '#1E644C' ? '#eef6f0' : '#f2dfba';
+      const darkBandCol = studio ? shade(studio.bottomColor, 0.76) : 'rgba(20,14,24,0.28)';
+      const tumpalCol = studio ? shade(studio.bottomColor, 0.84) : darkBandCol;
+
+      // Subtle shaded tartan horizontal bands
+      for (let sy = topY + 12 * u; sy < botY + 10 * u; sy += 26 * u) {
+        p.band([[cx - cylR * 1.35, sy], [cx + cylR * 1.35, sy]], darkBandCol, 7.5 * u, 0);
+      }
+      // Crisp double-line horizontal cream/white threads
+      for (let sy = topY + 18 * u; sy < botY + 10 * u; sy += 26 * u) {
+        p.stroke([[cx - cylR * 1.35, sy], [cx + cylR * 1.35, sy]], 2.1 * u, checkCol);
+        p.stroke([[cx - cylR * 1.35, sy + 5.2 * u], [cx + cylR * 1.35, sy + 5.2 * u]], 1.3 * u, 'rgba(255,250,235,0.62)');
+      }
+      // Crisp vertical cylindrical check lines
+      for (let ph = -156; ph <= 156; ph += 22) {
+        const cp = cyl(ph);
+        if (!cp.vis) continue;
+        p.stroke([[cp.x, topY], [cp.x, botY + 12 * u]], 2.1 * cp.cos * u, checkCol);
+        const cp2 = cyl(ph + 5);
+        if (cp2.vis) p.stroke([[cp2.x, topY], [cp2.x, botY + 12 * u]], 1.2 * cp2.cos * u, 'rgba(255,250,235,0.52)');
+      }
+      // Signature solid center vertical panel (tumpal) right down front center!
+      const cf = cyl(0);
+      if (cf.vis) {
+        const tw = 11 * cf.cos * u;
+        p.poly(
+          [
+            [cf.x - tw, topY + 2 * u],
+            [cf.x + tw, topY + 2 * u],
+            [cf.x + tw * 1.08, botY + 12 * u],
+            [cf.x - tw * 1.08, botY + 12 * u],
+          ],
+          tumpalCol,
+          1.8 * u
+        );
+      }
+      return;
+    }
     if (pat === 'saput_poleng') {
       const cellH = 14 * u;
       let rIdx = 0;
@@ -685,6 +766,15 @@ function drawTorsoPatternCylindrical(
       for (let ph = -156; ph <= 156; ph += 20) {
         const cp = cyl(ph, cylR);
         if (cp.vis) p.stroke([[cp.x, topY], [cp.x, botY]], lw * (0.4 + 0.6 * cp.cos), col);
+      }
+      if (pat === 'lurik_stripes') {
+        const cf = cyl(0, cylR);
+        if (cf.vis) {
+          p.stroke([[cf.x, topY + 4 * u], [cf.x, botY - 4 * u]], 2.1 * u);
+          for (const fy of [0.30, 0.50]) {
+            p.ell(cf.x + 6.5 * cf.cos * u, topY + (botY - topY) * fy, 3.0 * cf.cos * u, 3.0 * u, '#f4efe2', 1.5 * u);
+          }
+        }
       }
       break;
     }
@@ -795,6 +885,165 @@ function drawTorsoPatternCylindrical(
       p.poly(rrect(cx - cylR * 0.5, topY + 20 * u, cx - cylR * 0.1, topY + 52 * u, 3 * u), acc, 1.6 * u);
       p.poly(rrect(cx + cylR * 0.08, topY + 54 * u, cx + cylR * 0.48, topY + 88 * u, 3 * u), studio.hatAccent || '#d4a65a', 1.6 * u);
       break;
+
+    case 'koko_bordir': {
+      // Pak Haji white koko shirt: crisp center button placket + twin vertical rows of diamond embroidery!
+      const cf = cyl(0, cylR);
+      if (cf.vis) {
+        const pw = 8.5 * cf.cos * u;
+        const plBot = topY + (botY - topY) * 0.58;
+        p.poly(rrect(cf.x - pw, topY - 2 * u, cf.x + pw, plBot, 2 * u), shade(studio.topColor, 0.96), 1.9 * u);
+        for (const by of [0.16, 0.34, 0.50]) {
+          p.ell(cf.x, topY + (botY - topY) * by, 3.2 * cf.cos * u, 3.2 * u, acc, 1.4 * u);
+        }
+        // Twin embroidered diamond columns flanking the placket!
+        for (const sidePhi of [-18, 18]) {
+          const cp = cyl(sidePhi, cylR);
+          if (!cp.vis) continue;
+          const dw = 4.6 * cp.cos * u;
+          const dh = 5.4 * u;
+          for (let y = topY + 12 * u; y <= topY + (botY - topY) * 0.68; y += 16 * u) {
+            p.poly(
+              [
+                [cp.x, y - dh],
+                [cp.x + dw, y],
+                [cp.x, y + dh],
+                [cp.x - dw, y],
+              ],
+              acc,
+              0
+            );
+          }
+        }
+      }
+      break;
+    }
+
+    case 'daster_bunga': {
+      // Ibu Warung & Ibu Gamis cheerful 5-petal cartoon daisies wrapping cleanly around the torso!
+      const petalCol = acc || '#fff6e4';
+      const centerCol = studio.topColor === '#D67B28' ? '#8c4c18' : '#f2c84b';
+      let row = 0;
+      for (let sy = topY + 16 * u; sy < botY - 4 * u; sy += 26 * u) {
+        const phiOffset = (row % 2) * 18;
+        for (let ph = -140 + phiOffset; ph <= 140; ph += 36) {
+          const cp = cyl(ph, cylR);
+          if (!cp.vis) continue;
+          const r = 4.4 * u;
+          for (let k = 0; k < 5; k++) {
+            const ang = (k * Math.PI * 2) / 5 - Math.PI / 2;
+            p.ell(cp.x + Math.cos(ang) * r * 1.05 * cp.cos, sy + Math.sin(ang) * r * 1.05, r * 0.72 * cp.cos, r * 0.72, petalCol, 0);
+          }
+          p.ell(cp.x, sy, r * 0.52 * cp.cos, r * 0.52, centerCol, 0);
+        }
+        row++;
+      }
+      break;
+    }
+
+    case 'kaos_petir': {
+      // Kevin Punk distro tee: contrast collar ring + bold yellow lightning bolt + subtle distress holes!
+      const cf = cyl(0, cylR);
+      if (cf.vis) {
+        // Contrast crew-neck collar arc
+        p.arc(cf.x, topY + 2 * u, 19 * cf.cos * u, 9 * u, 12, 168, 3.6 * u, '#9ca6b8');
+        // Bold yellow lightning bolt centered on chest
+        const ly = topY + (botY - topY) * 0.50;
+        const w = cf.cos * u;
+        const bolt: P2[] = [
+          [cf.x + 4 * w, ly - 22 * u],
+          [cf.x - 10 * w, ly + 2 * u],
+          [cf.x + 1 * w, ly + 2 * u],
+          [cf.x - 6 * w, ly + 25 * u],
+          [cf.x + 11 * w, ly - 3 * u],
+          [cf.x + 0 * w, ly - 3 * u],
+        ];
+        p.poly(bolt, acc || '#f2cc38', 1.8 * u);
+        // Subtle worn punk distro dots near bottom hem
+        p.ell(cf.x - 19 * w, botY - 18 * u, 4.2 * w, 2.8 * u, studio.skinColor, 1.3 * u);
+        p.ell(cf.x + 17 * w, botY - 14 * u, 3.2 * w, 2.2 * u, studio.skinColor, 1.2 * u);
+      }
+      break;
+    }
+
+    case 'jaket_wartawan': {
+      // Dimas Wartawan open olive parka revealing crisp white inner crew-neck tee + lapels + 2 lower pockets!
+      const cf = cyl(0, cylR);
+      if (cf.vis) {
+        const teeHalfW = 16 * cf.cos * u;
+        p.poly(
+          [
+            [cf.x - teeHalfW, topY - 4 * u],
+            [cf.x + teeHalfW, topY - 4 * u],
+            [cf.x + teeHalfW * 0.92, botY + 4 * u],
+            [cf.x - teeHalfW * 0.92, botY + 4 * u],
+          ],
+          acc || '#f4f1ea',
+          2.2 * u
+        );
+        // Inner white crew-neck rim curve
+        p.arc(cf.x, topY + 5 * u, teeHalfW * 0.85, 6 * u, 15, 165, 1.8 * u, '#d4cfc4');
+        // Left & right notched parka lapels
+        for (const s of [-1, 1] as const) {
+          const lx = cf.x + s * teeHalfW;
+          p.poly(
+            [
+              [lx, topY + 2 * u],
+              [lx + s * 15 * cf.cos * u, topY + 14 * u],
+              [lx + s * 10 * cf.cos * u, topY + 42 * u],
+              [lx, topY + 48 * u],
+            ],
+            shade(studio.topColor, 0.92),
+            2.0 * u
+          );
+        }
+        // Two lower journalist patch pockets
+        for (const sidePhi of [-34, 34]) {
+          const cp = cyl(sidePhi, cylR);
+          if (!cp.vis) continue;
+          const pw = 17 * cp.cos * u;
+          p.poly(rrect(cp.x - pw * 0.5, botY - 42 * u, cp.x + pw * 0.5, botY - 12 * u, 3 * u), shade(studio.topColor, 0.86), 2.0 * u);
+        }
+      }
+      break;
+    }
+
+    case 'cardigan_nenek': {
+      // Oma Lily lavender knit cardigan: deep cream V-neck inner shirt + 2 chest daisies + 2 lower patch pockets!
+      const cf = cyl(0, cylR);
+      if (cf.vis) {
+        const vw = 18 * cf.cos * u;
+        const vBot = topY + (botY - topY) * 0.56;
+        p.poly(
+          [
+            [cf.x - vw, topY - 4 * u],
+            [cf.x + vw, topY - 4 * u],
+            [cf.x, vBot],
+          ],
+          acc || '#f5eed8',
+          2.2 * u
+        );
+        // Center button seam below V-neck
+        p.stroke([[cf.x, vBot], [cf.x, botY + 2 * u]], 2.0 * u);
+        p.ell(cf.x, vBot + 18 * u, 3.6 * cf.cos * u, 3.6 * u, '#faf7f0', 1.6 * u);
+        // Two adorable tiny daisies on chest!
+        for (const sidePhi of [-28, 28]) {
+          const cp = cyl(sidePhi, cylR);
+          if (!cp.vis) continue;
+          const dy = topY + (botY - topY) * 0.42;
+          const r = 3.5 * u;
+          for (let k = 0; k < 5; k++) {
+            const ang = (k * Math.PI * 2) / 5 - Math.PI / 2;
+            p.ell(cp.x + Math.cos(ang) * r * cp.cos, dy + Math.sin(ang) * r, r * 0.72 * cp.cos, r * 0.72, '#ffffff', 0);
+          }
+          p.ell(cp.x, dy, r * 0.55 * cp.cos, r * 0.55, '#f2c84b', 0);
+          // Lower patch pocket
+          const pw = 17 * cp.cos * u;
+          p.poly(rrect(cp.x - pw * 0.5, botY - 38 * u, cp.x + pw * 0.5, botY - 12 * u, 3 * u), shade(studio.topColor, 0.9), 2.0 * u);
+        }
+      }
+      break;
+    }
   }
 }
 
@@ -987,18 +1236,19 @@ export function drawStudioTorsoFull(
       }
     }
 
-    // Overalls Bib / Apron
+    // Overalls Bib / Apron (Mint-green warung apron on daster_bunga, warm cream on classic workwear!)
     if (studio.apron) {
-      const apCol = '#f2ede0';
+      const apCol = studio.torsoPattern === 'daster_bunga' ? '#4aa873' : '#f2ede0';
       if (frontCos < -0.25 && cBack.vis) {
         // Back apron tie strings + bow at waist!
-        p.band([[cx - cylR * 1.1, botY - 20 * u], [cx + cylR * 1.1, botY - 20 * u]], apCol, 7.5 * u, 1.8 * u);
-        p.ell(cBack.x, botY - 20 * u, 8 * u, 6 * u, apCol, 1.8 * u);
+        p.band([[cx - cylR * 1.1, botY - 22 * u], [cx + cylR * 1.1, botY - 22 * u]], apCol, 7.5 * u, 1.8 * u);
+        p.ell(cBack.x, botY - 22 * u, 8 * u, 6 * u, apCol, 1.8 * u);
       } else if (cFront.vis) {
-        const aw = cylR * 0.85;
-        p.poly(rrect(cFront.x - aw * cFront.cos * 0.55, topY + 22 * u, cFront.x + aw * cFront.cos * 0.55, botY + 4 * u, 4 * u), apCol, 2.2 * u);
-        p.band([[cx - cylR * 1.1, topY + 24 * u], [cx + cylR * 1.1, topY + 24 * u]], apCol, 6 * u, 1.6 * u);
-        p.poly(rrect(cFront.x - 14 * cFront.cos * u, topY + 46 * u, cFront.x + 14 * cFront.cos * u, topY + 66 * u, 3 * u), shade(apCol, 0.92), 1.6 * u);
+        const aw = cylR * 0.92;
+        const apTop = topY + (studio.torsoPattern === 'daster_bunga' ? 38 : 22) * u;
+        p.band([[cx - cylR * 1.15, apTop + 3 * u], [cx + cylR * 1.15, apTop + 3 * u]], shade(apCol, 0.9), 6.5 * u, 1.8 * u);
+        p.poly(rrect(cFront.x - aw * cFront.cos * 0.56, apTop, cFront.x + aw * cFront.cos * 0.56, botY + 6 * u, 7 * u), apCol, 2.3 * u);
+        p.poly(rrect(cFront.x - 16 * cFront.cos * u, apTop + 18 * u, cFront.x + 16 * cFront.cos * u, apTop + 42 * u, 4 * u), shade(apCol, 0.88), 2.0 * u);
       }
     }
 
@@ -1061,6 +1311,27 @@ export function drawStudioTorsoFull(
       p.stroke([[cx - cylR * 0.9, topY + 4 * u], [cx + cylR * 0.9, botY - 12 * u]], 2.2 * u, '#f2d28b');
     }
 
+    // Pak Hansip Reflective Blue Cross-Sash with White Grid Stripes!
+    if (studio.selempangHansip) {
+      const sStart: P2 = [cx - cylR * 0.84, topY + 6 * u];
+      const sEnd: P2 = [cx + cylR * 0.88, botY - 22 * u];
+      p.band([sStart, sEnd], '#2f6ea8', 17 * u, 2.2 * u, 'butt');
+      if (p.pass !== 'depth' && p.pass !== 'lineart') {
+        p.stroke([sStart, sEnd], 2.2 * u, '#eef4fa');
+        // Crisp white perpendicular cross ticks along the reflective band!
+        const dx = sEnd[0] - sStart[0];
+        const dy = sEnd[1] - sStart[1];
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / len) * 7.8 * u;
+        const ny = (dx / len) * 7.8 * u;
+        for (const t of [0.18, 0.34, 0.50, 0.66, 0.82]) {
+          const px = lerp(sStart[0], sEnd[0], t);
+          const py = lerp(sStart[1], sEnd[1], t);
+          p.stroke([[px - nx, py - ny], [px + nx, py + ny]], 2.1 * u, '#eef4fa');
+        }
+      }
+    }
+
     // Cross-Body Sling Bag Strap
     if (studio.slingBag) {
       p.band([[cx + cylR * 0.85, topY + 4 * u], [cx - cylR * 0.85, botY - 10 * u]], '#6b4932', 8.5 * u, 2.0 * u, 'round');
@@ -1077,18 +1348,45 @@ export function drawStudioTorsoFull(
         p.band([[cx - cylR * 1.2, by], [cx + cylR * 1.2, by]], '#b8945e', 10 * u, 2.0 * u);
         if (cFront.vis) p.ell(cFront.x, by, 7 * cFront.cos * u, 7 * u, '#a37e49', 1.8 * u);
       } else {
-        const isOfficerCoat = studio.hat === 'dutch_hat_1596' || studio.hat === 'truce_officer' || studio.hat === 'bicorne_1811';
-        const sashCol = isOfficerCoat ? '#6b4228' : studio.hatAccent;
+        const isOfficerCoat =
+          studio.hat === 'dutch_hat_1596' ||
+          studio.hat === 'truce_officer' ||
+          studio.hat === 'bicorne_1811' ||
+          studio.hat === 'topi_hansip';
+        const sashCol = studio.hat === 'topi_hansip' ? '#242024' : isOfficerCoat ? '#6b4228' : studio.hatAccent;
         p.band([[cx - cylR * 1.2, by], [cx + cylR * 1.2, by]], sashCol, 12.5 * u, 2.2 * u);
         if (isOfficerCoat && cFront.vis) {
           const bw = 15 * cFront.cos * u;
-          p.poly(rrect(cFront.x - bw * 0.5, by - 7.5 * u, cFront.x + bw * 0.5, by + 7.5 * u, 2.5 * u), '#e4bc56', 2.0 * u);
+          p.poly(rrect(cFront.x - bw * 0.5, by - 7.5 * u, cFront.x + bw * 0.5, by + 7.5 * u, 2.5 * u), '#f2cc40', 2.0 * u);
         }
       }
     }
   });
 
   p.brushInkRing(torsoPts, ow * 1.04, light, studio.seed + 17, 0.055);
+
+  // Pak Hansip Round Blue Shoulder Pin Clasp sitting proudly on upper shoulder!
+  if (studio.selempangHansip) {
+    const pinX = cx - shW * 0.78;
+    const pinY = topY + 9 * u;
+    p.ell(pinX, pinY, 13 * u, 8.5 * u, '#3b7fc0', 2.2 * u, 0, 360, -28);
+    if (p.pass !== 'depth' && p.pass !== 'lineart') {
+      p.stroke([[pinX - 6 * u, pinY + 3 * u], [pinX + 6 * u, pinY - 3 * u]], 2.0 * u, '#eef4fa');
+    }
+  }
+
+  // Ibu Warung Folded White Shoulder Towel with Twin Blue Stripes!
+  if (studio.handukBahu) {
+    const twX = frontCos >= -0.1 ? cx - shW * 0.62 : cx + shW * 0.62;
+    const twTop = topY - 2 * u;
+    const twBot = topY + 44 * u;
+    const twPts = rrect(twX - 11.5 * u, twTop, twX + 11.5 * u, twBot, 3 * u);
+    p.poly(twPts, '#f8f6f0', 2.3 * u);
+    if (p.pass !== 'depth' && p.pass !== 'lineart') {
+      p.stroke([[twX - 10 * u, twBot - 10 * u], [twX + 10 * u, twBot - 10 * u]], 2.2 * u, '#3b78b8');
+      p.stroke([[twX - 10 * u, twBot - 5.5 * u], [twX + 10 * u, twBot - 5.5 * u]], 1.8 * u, '#3b78b8');
+    }
+  }
 
   // Epaulets on Left & Right Shoulders
   if (studio.epaulets) {

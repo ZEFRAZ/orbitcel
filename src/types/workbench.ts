@@ -51,7 +51,10 @@ export type StudioHairStyle =
   | 'ponytail_high'
   | 'twin_braids_desa'
   | 'konde_klasik'
-  | 'sanggul_kamboja';
+  | 'sanggul_kamboja'
+  | 'mohawk_punk'
+  | 'keriting_oma'
+  | 'dimas_messy';
 
 export type StudioHatKind =
   | 'none'
@@ -83,7 +86,8 @@ export type StudioHatKind =
   | 'tophat_classic'
   | 'knit_beanie'
   | 'goggles_forehead'
-  | 'baseball_cap';
+  | 'baseball_cap'
+  | 'topi_hansip';
 
 export type StudioMoustacheKind =
   | 'none'
@@ -150,7 +154,12 @@ export type StudioTorsoPattern =
   | 'floral_kebaya'
   | 'military_safari'
   | 'knit_sweater'
-  | 'patchwork_folk';
+  | 'patchwork_folk'
+  | 'koko_bordir'
+  | 'daster_bunga'
+  | 'kaos_petir'
+  | 'jaket_wartawan'
+  | 'cardigan_nenek';
 
 export type StudioBottomKind =
   | 'trousers'
@@ -169,7 +178,8 @@ export type StudioBottomPattern =
   | 'songket_emas'
   | 'lurik_vertikal'
   | 'pinstripe'
-  | 'plaid_tartan';
+  | 'plaid_tartan'
+  | 'sarung_kotak_rt';
 
 export type StudioSleeveKind =
   | 'clothed'
@@ -183,6 +193,7 @@ export type StudioFootwearKind =
   | 'boots_tall'
   | 'boots_ankle'
   | 'sandals_strap'
+  | 'sandal_jepit'
   | 'clogs_kayu'
   | 'barefoot';
 
@@ -206,7 +217,11 @@ export type PropId =
   | 'tea_tray'
   | 'bottle'
   | 'phone'
-  | 'laptop';
+  | 'laptop'
+  | 'senter_ronda'
+  | 'tongkat_kakek'
+  | 'amplop_tebal'
+  | 'rengginang';
 
 export type StudioPresetId =
   | 'soekarno_1945'
@@ -228,7 +243,15 @@ export type StudioPresetId =
   | 'gubernur_1811'
   | 'prajurit_1914'
   | 'sutradara_modern'
-  | 'siswi_kreatif';
+  | 'siswi_kreatif'
+  | 'mbah_karto'
+  | 'pak_haji_rt'
+  | 'ibu_warung_rt'
+  | 'pak_hansip'
+  | 'kevin_bising'
+  | 'oma_lily'
+  | 'dimas_wartawan'
+  | 'ibu_gamis_hijab';
 
 export interface StudioCostumeState {
   presetId: StudioPresetId;
@@ -273,6 +296,10 @@ export interface StudioCostumeState {
   apron: boolean;
   cape: boolean;
   slingBag: boolean;
+  handukBahu?: boolean;
+  selempangHansip?: boolean;
+  plesterPipi?: boolean;
+  tahiLalat?: boolean;
   capeColor: string;
   prop: PropId;
   mannequinMode: boolean;

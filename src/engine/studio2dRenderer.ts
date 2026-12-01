@@ -419,14 +419,14 @@ function drawStudioHeadFull(
     });
   }
 
-  // 100% head-clipped cranium hair (0.000px head-clipping!)
+  // Variable-width plum head outline (drawn BEFORE volumetric hair so hair rises proudly ABOVE & OUTSIDE skull!)
+  p.brushInkRing(headPts, ow * 1.06, light, studio.seed + 3, 0.06);
+
+  // TRUE VOLUMETRIC 360° HAIR (Rises ABOVE & OUTSIDE head outline instead of flatly slicing into skull!)
   if (!isMannequin) {
-    drawHairClippedOnCranium({ p, studio, headPts, cx, hc, H, u, facingX, frontCos });
+    drawHairClippedOnCranium({ p, studio, headPts, cx, hc, H, u, ow, light, facingX, frontCos });
     drawHatForeheadShadow({ p, hat: studio.hat, headPts, cx, hc, H, u, light, frontCos });
   }
-
-  // Variable-width plum head outline
-  p.brushInkRing(headPts, ow * 1.06, light, studio.seed + 3, 0.06);
 
   // Face or Mannequin crosshairs
   if (isMannequin) {
@@ -455,6 +455,8 @@ function drawStudioHeadFull(
       beard: studio.beard,
       facialHairColor: fCol,
       springLagPx: kin.springLagPx,
+      plesterPipi: studio.plesterPipi,
+      tahiLalat: studio.tahiLalat,
     });
   }
 

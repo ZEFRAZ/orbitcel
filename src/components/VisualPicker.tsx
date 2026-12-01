@@ -314,6 +314,44 @@ export function renderHairThumb(id: StudioHairStyle, hairColor: string, skinColo
       );
       front = <path d="M12 23 C12 11 36 11 36 23 C28 18 20 18 12 23 Z" fill={hairColor} stroke={INK} strokeWidth="1.7" />;
       break;
+    case 'mohawk_punk':
+      front = (
+        <g>
+          <path d="M12 23 C12 14 36 14 36 23 C31 19 17 19 12 23 Z" fill="#5c4230" stroke={INK} strokeWidth="1.5" />
+          <path d="M16 17 L14 8 L20 12 L24 4 L28 12 L34 8 L32 17 Z" fill={hairColor} stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+          <polygon points="14,8 17,12 12,12" fill="#f2cc38" />
+          <polygon points="24,4 27,9 21,9" fill="#f2cc38" />
+          <polygon points="34,8 36,12 31,12" fill="#f2cc38" />
+        </g>
+      );
+      break;
+    case 'keriting_oma':
+      front = (
+        <g fill={hairColor} stroke={INK} strokeWidth="1.6">
+          <circle cx="24" cy="9" r="5" />
+          <circle cx="12" cy="22" r="5" />
+          <circle cx="15" cy="15" r="5.5" />
+          <circle cx="24" cy="13" r="5.8" />
+          <circle cx="33" cy="15" r="5.5" />
+          <circle cx="36" cy="22" r="5" />
+        </g>
+      );
+      break;
+    case 'dimas_messy':
+      front = (
+        <g>
+          <path
+            d="M11 25 L8 15 L15 11 L21 7 L28 6 L35 10 L40 15 L37 25 L32 19 L28 22 L24 18 L20 22 L15 19 Z"
+            fill={hairColor}
+            stroke={INK}
+            strokeWidth="1.7"
+            strokeLinejoin="round"
+          />
+          <line x1="18" y1="14" x2="21" y2="10" stroke="rgba(255,255,255,0.28)" strokeWidth="1.4" />
+          <line x1="27" y1="14" x2="30" y2="10" stroke="rgba(255,255,255,0.28)" strokeWidth="1.4" />
+        </g>
+      );
+      break;
   }
 
   return (
@@ -346,7 +384,25 @@ export function renderHatThumb(id: StudioHatKind, col: string, acc: string): Rea
       art = (
         <>
           <path d="M10 34 L12 14 L36 14 L38 34 Z" fill={id === 'peci_putih_haji' ? '#f3efe5' : col} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
-          <line x1="11" y1="30" x2="37" y2="30" stroke={acc} strokeWidth="2" />
+          {id === 'peci_putih_haji' ? (
+            <g fill={acc || '#48A88C'}>
+              <polygon points="18,21 21,24 18,27 15,24" />
+              <polygon points="24,21 27,24 24,27 21,24" />
+              <polygon points="30,21 33,24 30,27 27,24" />
+            </g>
+          ) : (
+            <line x1="11" y1="30" x2="37" y2="30" stroke={acc} strokeWidth="2" />
+          )}
+        </>
+      );
+      break;
+    case 'topi_hansip':
+      art = (
+        <>
+          <path d="M9 30 L11 16 L24 11 L37 16 L39 30 Z" fill={col === '#19171E' ? '#2B7E46' : col} stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+          <rect x="8" y="28" width="32" height="6" rx="3" fill="#236639" stroke={INK} strokeWidth="1.9" />
+          <rect x="14" y="17" width="20" height="8.5" rx="1.5" fill={acc || '#F5D66B'} stroke={INK} strokeWidth="1.5" />
+          <text x="24" y="23.5" textAnchor="middle" fill={INK} fontSize="5.6" fontWeight="900">HANSIP</text>
         </>
       );
       break;
@@ -741,6 +797,61 @@ export function renderFabricPatternThumb(
           <rect x="25" y="24" width="13" height="14" fill="#c95b45" opacity="0.7" />
         </g>
       )}
+      {id === 'koko_bordir' && (
+        <g>
+          <rect x="21" y="7" width="6" height="24" fill="#f8f6f0" stroke={INK} strokeWidth="1.3" />
+          <g fill={accCol || '#2B8A6E'}>
+            <polygon points="15,14 18,17 15,20 12,17" />
+            <polygon points="15,24 18,27 15,30 12,27" />
+            <polygon points="33,14 36,17 33,20 30,17" />
+            <polygon points="33,24 36,27 33,30 30,27" />
+          </g>
+        </g>
+      )}
+      {id === 'daster_bunga' && (
+        <g>
+          {[
+            [16, 16],
+            [32, 16],
+            [24, 24],
+            [16, 32],
+            [32, 32],
+          ].map(([fx, fy], idx) => (
+            <g key={idx}>
+              <circle cx={fx} cy={fy} r="4.2" fill={accCol || '#fff6e4'} />
+              <circle cx={fx} cy={fy} r="1.7" fill="#9c561e" />
+            </g>
+          ))}
+        </g>
+      )}
+      {id === 'kaos_petir' && (
+        <polygon points="26,11 17,25 24,25 20,38 32,22 25,22" fill={accCol || '#f2cc38'} stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+      )}
+      {id === 'jaket_wartawan' && (
+        <g>
+          <rect x="18" y="7" width="12" height="34" fill={accCol || '#f4f1ea'} stroke={INK} strokeWidth="1.4" />
+          <rect x="10" y="27" width="7" height="10" rx="1.5" fill="rgba(0,0,0,0.18)" stroke={INK} strokeWidth="1.2" />
+          <rect x="31" y="27" width="7" height="10" rx="1.5" fill="rgba(0,0,0,0.18)" stroke={INK} strokeWidth="1.2" />
+        </g>
+      )}
+      {id === 'cardigan_nenek' && (
+        <g>
+          <polygon points="17,7 31,7 24,25" fill={accCol || '#f5eed8'} stroke={INK} strokeWidth="1.4" />
+          <circle cx="14" cy="21" r="3" fill="#ffffff" />
+          <circle cx="14" cy="21" r="1.2" fill="#f2c84b" />
+          <circle cx="34" cy="21" r="3" fill="#ffffff" />
+          <circle cx="34" cy="21" r="1.2" fill="#f2c84b" />
+        </g>
+      )}
+      {id === 'sarung_kotak_rt' && (
+        <g>
+          <line x1="8" y1="16" x2="40" y2="16" stroke="#f2e6cc" strokeWidth="2.1" />
+          <line x1="8" y1="30" x2="40" y2="30" stroke="#f2e6cc" strokeWidth="2.1" />
+          <line x1="15" y1="8" x2="15" y2="40" stroke="#f2e6cc" strokeWidth="2.1" />
+          <line x1="33" y1="8" x2="33" y2="40" stroke="#f2e6cc" strokeWidth="2.1" />
+          <rect x="20" y="7" width="8" height="34" fill="rgba(20,16,24,0.34)" stroke={INK} strokeWidth="1.2" />
+        </g>
+      )}
     </svg>
   );
 }
@@ -799,6 +910,12 @@ export function renderFootwearThumb(id: StudioFootwearKind, col: string, skinCol
         <>
           <path d="M11 33 L38 33 L37 37 L11 37 Z" fill={col} stroke={INK} strokeWidth="1.8" />
           <path d="M16 33 Q24 23 32 33" fill="none" stroke={col} strokeWidth="3.2" />
+        </>
+      ) : id === 'sandal_jepit' ? (
+        <>
+          <path d="M12 31 C12 25 22 25 27 28 L37 30 L35 35 L12 35 Z" fill={skinCol} stroke={INK} strokeWidth="1.7" />
+          <rect x="9" y="33" width="31" height="4.5" rx="2" fill="#f4f2ec" stroke={INK} strokeWidth="1.7" />
+          <path d="M14 33 L26 26 L36 33" fill="none" stroke={col || '#2E6EC4'} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         </>
       ) : id === 'clogs_kayu' ? (
         <path d="M11 26 L26 26 L38 30 L37 37 L11 37 Z" fill="#b9834a" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
@@ -964,6 +1081,40 @@ export function renderPropThumb(id: PropId): React.ReactNode {
           <line x1="16" y1="16" x2="32" y2="16" stroke={INK} strokeWidth="2" />
           <line x1="16" y1="22" x2="32" y2="22" stroke={INK} strokeWidth="1.5" />
           <line x1="16" y1="28" x2="28" y2="28" stroke={INK} strokeWidth="1.5" />
+        </>
+      );
+      break;
+    case 'senter_ronda':
+      art = (
+        <>
+          <rect x="19" y="21" width="10" height="19" rx="2" fill="#2a2e38" stroke={INK} strokeWidth="1.8" />
+          <polygon points="15,12 33,12 29,21 19,21" fill="#424a58" stroke={INK} strokeWidth="1.8" />
+          <rect x="16" y="8" width="16" height="4.5" rx="1.5" fill="#ffe46b" stroke={INK} strokeWidth="1.4" />
+        </>
+      );
+      break;
+    case 'tongkat_kakek':
+      art = (
+        <path d="M22 41 L22 15 C22 8 34 8 34 15" fill="none" stroke="#7a4a24" strokeWidth="4.8" strokeLinecap="round" />
+      );
+      break;
+    case 'amplop_tebal':
+      art = (
+        <>
+          <rect x="9" y="14" width="30" height="20" rx="2.5" fill="#e8c474" stroke={INK} strokeWidth="2" />
+          <polyline points="10,15 24,25 38,15" fill="none" stroke={INK} strokeWidth="1.8" />
+          <circle cx="24" cy="25" r="4" fill="#c9743e" stroke={INK} strokeWidth="1.5" />
+        </>
+      );
+      break;
+    case 'rengginang':
+      art = (
+        <>
+          <circle cx="24" cy="24" r="13" fill="#dca032" stroke={INK} strokeWidth="2" />
+          <ellipse cx="19" cy="19" rx="3.5" ry="1.8" fill="#f6e4a4" transform="rotate(-25 19 19)" />
+          <ellipse cx="28" cy="20" rx="3.5" ry="1.8" fill="#f6e4a4" transform="rotate(30 28 20)" />
+          <ellipse cx="23" cy="27" rx="3.8" ry="1.8" fill="#f6e4a4" transform="rotate(-15 23 27)" />
+          <ellipse cx="29" cy="29" rx="3.2" ry="1.6" fill="#f6e4a4" transform="rotate(20 29 29)" />
         </>
       );
       break;
