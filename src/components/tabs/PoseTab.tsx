@@ -37,8 +37,11 @@ export const PoseTab: React.FC<PoseTabProps> = ({
       ...p,
       rightShoulder: { x: p.leftShoulder.x, y: -p.leftShoulder.y, z: -p.leftShoulder.z },
       rightElbow: p.leftElbow,
+      rightElbowRoll: -(p.leftElbowRoll ?? 0),
+      rightWrist: p.leftWrist ?? 0,
       rightHip: { x: p.leftHip.x, y: -p.leftHip.y, z: -p.leftHip.z },
       rightKnee: p.leftKnee,
+      rightAnkle: p.leftAnkle ?? 0,
     }));
   };
 
@@ -124,8 +127,17 @@ export const PoseTab: React.FC<PoseTabProps> = ({
             className={`choice-chip ${poseEditor.ikDragEnabled ? 'active' : ''}`}
             onClick={() => onPoseEditorChange({ ikDragEnabled: !poseEditor.ikDragEnabled })}
           >
-            <Hand size={12} /> IK Kanvas Aktif
+            <Hand size={12} /> Rig 11-Titik IK
           </button>
+          <button
+            type="button"
+            className={`choice-chip ${poseEditor.showRigSkeleton ? 'active' : ''}`}
+            onClick={() => onPoseEditorChange({ showRigSkeleton: !poseEditor.showRigSkeleton })}
+          >
+            <Sparkles size={12} /> Garis Tulang Rig
+          </button>
+        </div>
+        <div className="control-grid-2">
           <button
             type="button"
             className={`choice-chip ${poseEditor.onionSkin ? 'active' : ''}`}
@@ -133,6 +145,9 @@ export const PoseTab: React.FC<PoseTabProps> = ({
           >
             <Eye size={12} /> Onion Skin
           </button>
+          <div style={{ fontSize: 10.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', padding: '0 4px' }}>
+            ◆ Biru = Siku & Lutut · ● Emas = Tangan & Kaki
+          </div>
         </div>
       </div>
 
@@ -376,44 +391,62 @@ export const PoseTab: React.FC<PoseTabProps> = ({
       </div>
 
       <div className="joint-group">
-        <div className="joint-group-title">Lengan Kiri</div>
+        <div className="joint-group-title">Lengan Kiri (Bahu, Siku & Pergelangan)</div>
         {renderSlider('Bahu Depan/Belakang (X)', pose.leftShoulder.x, -160, 90, 1, '°', (v) =>
           updatePose((p) => ({ ...p, leftShoulder: { ...p.leftShoulder, x: v } }))
         )}
         {renderSlider('Bahu Angkat Samping (Z)', pose.leftShoulder.z, -20, 155, 1, '°', (v) =>
           updatePose((p) => ({ ...p, leftShoulder: { ...p.leftShoulder, z: v } }))
         )}
-        {renderSlider('Tekuk Siku Kiri', pose.leftElbow, 0, 145, 1, '°', (v) =>
+        {renderSlider('Tekuk Siku Kiri', pose.leftElbow, 0, 148, 1, '°', (v) =>
           updatePose((p) => ({ ...p, leftElbow: v }))
+        )}
+        {renderSlider('Putar Siku Kiri (Roll)', pose.leftElbowRoll ?? 0, -85, 85, 1, '°', (v) =>
+          updatePose((p) => ({ ...p, leftElbowRoll: v }))
+        )}
+        {renderSlider('Pergelangan Kiri (Wrist)', pose.leftWrist ?? 0, -55, 55, 1, '°', (v) =>
+          updatePose((p) => ({ ...p, leftWrist: v }))
         )}
       </div>
 
       <div className="joint-group">
-        <div className="joint-group-title">Lengan Kanan</div>
+        <div className="joint-group-title">Lengan Kanan (Bahu, Siku & Pergelangan)</div>
         {renderSlider('Bahu Depan/Belakang (X)', pose.rightShoulder.x, -160, 90, 1, '°', (v) =>
           updatePose((p) => ({ ...p, rightShoulder: { ...p.rightShoulder, x: v } }))
         )}
         {renderSlider('Bahu Angkat Samping (Z)', pose.rightShoulder.z, -155, 20, 1, '°', (v) =>
           updatePose((p) => ({ ...p, rightShoulder: { ...p.rightShoulder, z: v } }))
         )}
-        {renderSlider('Tekuk Siku Kanan', pose.rightElbow, 0, 145, 1, '°', (v) =>
+        {renderSlider('Tekuk Siku Kanan', pose.rightElbow, 0, 148, 1, '°', (v) =>
           updatePose((p) => ({ ...p, rightElbow: v }))
+        )}
+        {renderSlider('Putar Siku Kanan (Roll)', pose.rightElbowRoll ?? 0, -85, 85, 1, '°', (v) =>
+          updatePose((p) => ({ ...p, rightElbowRoll: v }))
+        )}
+        {renderSlider('Pergelangan Kanan (Wrist)', pose.rightWrist ?? 0, -55, 55, 1, '°', (v) =>
+          updatePose((p) => ({ ...p, rightWrist: v }))
         )}
       </div>
 
       <div className="joint-group">
-        <div className="joint-group-title">Kaki Kiri & Kanan</div>
-        {renderSlider('Paha Kiri (X)', pose.leftHip.x, -95, 65, 1, '°', (v) =>
+        <div className="joint-group-title">Kaki Kiri & Kanan (Paha, Lutut & Tumit)</div>
+        {renderSlider('Paha Kiri (X)', pose.leftHip.x, -110, 75, 1, '°', (v) =>
           updatePose((p) => ({ ...p, leftHip: { ...p.leftHip, x: v } }))
         )}
-        {renderSlider('Lutut Kiri', pose.leftKnee, 0, 135, 1, '°', (v) =>
+        {renderSlider('Lutut Kiri', pose.leftKnee, 0, 142, 1, '°', (v) =>
           updatePose((p) => ({ ...p, leftKnee: v }))
         )}
-        {renderSlider('Paha Kanan (X)', pose.rightHip.x, -95, 65, 1, '°', (v) =>
+        {renderSlider('Tumit / Ankle Kiri', pose.leftAnkle ?? 0, -45, 45, 1, '°', (v) =>
+          updatePose((p) => ({ ...p, leftAnkle: v }))
+        )}
+        {renderSlider('Paha Kanan (X)', pose.rightHip.x, -110, 75, 1, '°', (v) =>
           updatePose((p) => ({ ...p, rightHip: { ...p.rightHip, x: v } }))
         )}
-        {renderSlider('Lutut Kanan', pose.rightKnee, 0, 135, 1, '°', (v) =>
+        {renderSlider('Lutut Kanan', pose.rightKnee, 0, 142, 1, '°', (v) =>
           updatePose((p) => ({ ...p, rightKnee: v }))
+        )}
+        {renderSlider('Tumit / Ankle Kanan', pose.rightAnkle ?? 0, -45, 45, 1, '°', (v) =>
+          updatePose((p) => ({ ...p, rightAnkle: v }))
         )}
       </div>
     </>

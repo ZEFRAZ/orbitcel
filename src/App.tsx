@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HeaderBar } from './components/HeaderBar';
 import { InspectorPanel } from './components/InspectorPanel';
-import { StageViewport } from './components/StageViewport';
+import { StageLiveRefs, StageViewport } from './components/StageViewport';
 import {
   DEFAULT_WORKBENCH_STATE,
   EXPRESSION_PRESETS,
@@ -14,7 +14,16 @@ import {
 import { addPose, evaluateCustomKeyframes, evaluatePresetClip } from './engine/animations';
 import { analyzeAudioForLipSync } from './engine/audioLipSync';
 import { OrbitCelEngine } from './engine/orbitcelScene';
-import { generateRemotionCharacterSpecCode } from './engine/remotionBridge';
+import {
+  generateRemotionCharacterSpecCode,
+  generateRemotionOrbitcelActorCode,
+} from './engine/remotionBridge';
+import {
+  WorkspaceDirectoryHandle,
+  isWorkspaceBridgeSupported,
+  pickWorkspaceDirectory,
+  syncBundleToAnimasiWorkspace,
+} from './engine/workspaceSync';
 import {
   AudioLipSyncEnvelope,
   CameraState,
@@ -23,6 +32,7 @@ import {
   ExpressionState,
   InspectorTab,
   InterpolationMode,
+  PerformanceQualityMode,
   PhysicsState,
   PoseEditorState,
   PropCustomizationState,
@@ -37,27 +47,25 @@ import {
   WorkbenchState,
 } from './types/workbench';
 
-const SAVED_CAST_STORAGE_KEY = 'orbitcel_saved_cast_v4';
-const LEGACY_CAST_STORAGE_KEY = 'orbitcel_saved_cast_v3';
+const SAVED_CAST_STORAGE_KEY = 'orbitcel_saved_cast_v5';
+const LEGACY_CAST_STORAGE_KEY_V4 = 'orbitcel_saved_cast_v4';
+const LEGACY_CAST_STORAGE_KEY_V3 = 'orbitcel_saved_cast_v3';
 
 function loadSavedCast(): SavedCastEntry[] {
   try {
-    const rawV4 = localStorage.getItem(SAVED_CAST_STORAGE_KEY);
-    if (rawV4) {
-      const list = JSON.parse(rawV4);
-      if (Array.isArray(list)) return list;
-    }
-    const rawV3 = localStorage.getItem(LEGACY_CAST_STORAGE_KEY);
-    if (rawV3) {
-      const list = JSON.parse(rawV3);
-      if (Array.isArray(list)) {
-        return list.map((item) => ({
-          id: item.id,
-          name: item.name,
-          subtitle: item.subtitle ?? 'Dimigrasi dari v3',
-          savedAt: item.savedAt,
-          state: normalizeWorkbenchState(item.state),
-        }));
+    for (const key of [SAVED_CAST_STORAGE_KEY, LEGACY_CAST_STORAGE_KEY_V4, LEGACY_CAST_STORAGE_KEY_V3]) {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          return list.map((item) => ({
+            id: item.id,
+            name: item.name,
+            subtitle: item.subtitle ?? 'Animasi Studio',
+            savedAt: item.savedAt,
+            state: normalizeWorkbenchState(item.state),
+          }));
+        }
       }
     }
     return [];
@@ -73,7 +81,10 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const [audioEnvelope, setAudioEnvelope] = useState<AudioLipSyncEnvelope | null>(null);
   const [savedCast, setSavedCast] = useState<SavedCastEntry[]>(() => loadSavedCast());
+  const [workspaceName, setWorkspaceName] = useState<string | null>(null);
+  const [isSyncingWorkspace, setIsSyncingWorkspace] = useState(false);
 
+  const workspaceDirRef = useRef<WorkspaceDirectoryHandle | null>(null);
   const undoStackRef = useRef<string[]>([]);
   const redoStackRef = useRef<string[]>([]);
   const lastCommittedRef = useRef<string>(JSON.stringify(DEFAULT_WORKBENCH_STATE));
@@ -86,10 +97,20 @@ export const App: React.FC = () => {
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
 
+  // Direct DOM refs for ZERO-REACT-RERENDER 60 FPS HUD playback!
+  const scrubberRef = useRef<HTMLInputElement>(null);
+  const frameCounterRef = useRef<HTMLDivElement>(null);
+  const fpsBadgeRef = useRef<HTMLSpanElement>(null);
+  const angleBadgeRef = useRef<HTMLSpanElement>(null);
+  const liveRefs: StageLiveRefs = useMemo(
+    () => ({ scrubberRef, frameCounterRef, fpsBadgeRef, angleBadgeRef }),
+    []
+  );
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
   const syncHistoryMeta = useCallback(() => {
@@ -154,6 +175,22 @@ export const App: React.FC = () => {
             : { ...prev, timeline: { ...prev.timeline, currentFrame: frame } }
         );
       },
+      onLiveTick: (frameFloat, totalFrames, fps, liveYawDeg, livePitchDeg) => {
+        // Direct DOM mutations — ZERO React re-renders during 60 FPS playback / 360° spin!
+        const intF = Math.min(totalFrames - 1, Math.max(0, Math.floor(frameFloat)));
+        if (scrubberRef.current) {
+          scrubberRef.current.value = String(intF);
+        }
+        if (frameCounterRef.current) {
+          frameCounterRef.current.textContent = `${intF + 1} / ${totalFrames}`;
+        }
+        if (fpsBadgeRef.current) {
+          fpsBadgeRef.current.textContent = `${Math.min(60, Math.max(1, fps))} FPS`;
+        }
+        if (angleBadgeRef.current) {
+          angleBadgeRef.current.textContent = `${Math.round(liveYawDeg)}° · P${Math.round(livePitchDeg)}°`;
+        }
+      },
       onCameraChange: (patch) => {
         setState((prev) => ({ ...prev, camera: { ...prev.camera, ...patch } }));
       },
@@ -178,6 +215,14 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     engineRef.current?.updateState(state);
+    if (scrubberRef.current) {
+      const total =
+        state.timeline.mode === 'custom'
+          ? Math.max(8, state.timeline.customTotalFrames)
+          : MOTION_CLIP_MAP[state.timeline.clip].totalFrames;
+      const clamped = Math.min(total - 1, Math.max(0, Math.floor(state.timeline.currentFrame)));
+      scrubberRef.current.value = String(clamped);
+    }
   }, [state]);
 
   useEffect(() => {
@@ -188,7 +233,8 @@ export const App: React.FC = () => {
     const el = audioElRef.current;
     if (!el || !audioEnvelope) return;
     if (state.timeline.playing) {
-      el.currentTime = (state.timeline.currentFrame / 24) % Math.max(0.1, audioEnvelope.durationSec);
+      const liveF = engineRef.current?.getCurrentFrame() ?? state.timeline.currentFrame;
+      el.currentTime = (liveF / 24) % Math.max(0.1, audioEnvelope.durationSec);
       el.playbackRate = state.timeline.speed;
       el.play().catch(() => {});
     } else {
@@ -250,8 +296,24 @@ export const App: React.FC = () => {
     [commitState]
   );
 
+  const handleQualityModeChange = useCallback(
+    (qualityMode: PerformanceQualityMode) => {
+      handleStyleChange({ qualityMode });
+      showToast(
+        qualityMode === 'performance'
+          ? 'Mode Ringan 60 FPS aktif (hemat GPU laptop, ekspor tetap HD)'
+          : 'Mode Preview HD 2× Retina aktif'
+      );
+    },
+    [handleStyleChange, showToast]
+  );
+
   const handleCameraChange = useCallback((patch: Partial<CameraState>) => {
     setState((prev) => ({ ...prev, camera: { ...prev.camera, ...patch } }));
+  }, []);
+
+  const handleAnimateCameraTo = useCallback((yaw: number, pitch?: number, zoom?: number) => {
+    engineRef.current?.animateCameraTo(yaw, pitch, zoom);
   }, []);
 
   const handleTimelineChange = useCallback((patch: Partial<TimelineState>) => {
@@ -357,12 +419,14 @@ export const App: React.FC = () => {
   }, []);
 
   const handleStepFrame = useCallback((delta: number) => {
+    const liveF = engineRef.current?.getCurrentFrame();
     setState((prev) => {
+      const baseF = liveF !== undefined ? liveF : prev.timeline.currentFrame;
       const total =
         prev.timeline.mode === 'custom'
           ? Math.max(8, prev.timeline.customTotalFrames)
           : MOTION_CLIP_MAP[prev.timeline.clip].totalFrames;
-      const nextFrame = (((Math.floor(prev.timeline.currentFrame) + delta) % total) + total) % total;
+      const nextFrame = (((Math.floor(baseF) + delta) % total) + total) % total;
       return {
         ...prev,
         timeline: {
@@ -406,8 +470,10 @@ export const App: React.FC = () => {
 
   const handleAddKeyframe = useCallback(
     (opts?: { includeCamera?: boolean; easing?: InterpolationMode }) => {
+      const liveF = engineRef.current?.getCurrentFrame();
+      const liveCam = engineRef.current?.getCurrentCamera();
       commitState((prev) => {
-        const frame = Math.floor(prev.timeline.currentFrame);
+        const frame = Math.floor(liveF ?? prev.timeline.currentFrame);
         const total =
           prev.timeline.mode === 'custom'
             ? Math.max(8, prev.timeline.customTotalFrames)
@@ -441,8 +507,8 @@ export const App: React.FC = () => {
           pose: capturedPose,
           expression: { ...prev.expression, fx: { ...prev.expression.fx } },
           easing: opts?.easing ?? prev.timeline.interpolation,
-          cameraYaw: opts?.includeCamera ? Math.round(prev.camera.yaw) : undefined,
-          cameraPitch: opts?.includeCamera ? Math.round(prev.camera.pitch) : undefined,
+          cameraYaw: opts?.includeCamera ? Math.round(liveCam?.yaw ?? prev.camera.yaw) : undefined,
+          cameraPitch: opts?.includeCamera ? Math.round(liveCam?.pitch ?? prev.camera.pitch) : undefined,
           prop: prev.studio.prop,
           handGestures: { ...prev.poseEditor.handGestures },
         };
@@ -576,9 +642,23 @@ export const App: React.FC = () => {
     const code = generateRemotionCharacterSpecCode(state);
     try {
       await navigator.clipboard.writeText(code);
-      showToast('Kode CharacterSpec disalin ke clipboard (siap paste ke ANIMASI_2d_3d)');
+      showToast('Kode CharacterSpec disalin — siap tempel ke ANIMASI_2d_3d');
     } catch {
-      showToast('Clipboard diblokir — gunakan tombol Unduh cast_spec.ts');
+      showToast('Clipboard diblokir — gunakan tombol Unduh .ts');
+    }
+  }, [state, showToast]);
+
+  const handleCopyRemotionActorComponent = useCallback(async () => {
+    const slug = state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'karakter';
+    const clip = state.timeline.mode === 'custom' ? 'custom' : state.timeline.clip;
+    const code = generateRemotionOrbitcelActorCode(
+      `orbitcel_${slug}_${clip}_${state.exportSettings.spriteFrames}f`
+    );
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('Komponen <OrbitcelActor /> 60 FPS disalin ke clipboard!');
+    } catch {
+      showToast('Clipboard diblokir — gunakan tombol Kirim ke Workspace');
     }
   }, [state, showToast]);
 
@@ -594,6 +674,50 @@ export const App: React.FC = () => {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
     showToast(`Diekspor sebagai ${slug}_spec.ts`);
   }, [state, showToast]);
+
+  const handleConnectWorkspace = useCallback(async () => {
+    if (!isWorkspaceBridgeSupported()) {
+      showToast('Gunakan Chrome/Edge terbaru untuk menghubungkan folder proyek langsung.');
+      return;
+    }
+    try {
+      const dir = await pickWorkspaceDirectory();
+      workspaceDirRef.current = dir;
+      setWorkspaceName(dir.name);
+      showToast(`Folder "${dir.name}" terhubung! Klik "Kirim ke Workspace" untuk ekspor langsung.`);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      showToast(err instanceof Error ? err.message : 'Gagal memilih folder proyek');
+    }
+  }, [showToast]);
+
+  const handleSyncToWorkspace = useCallback(async () => {
+    if (!workspaceDirRef.current || !engineRef.current) {
+      showToast('Hubungkan folder ANIMASI_2d_3d terlebih dahulu.');
+      return;
+    }
+    setIsSyncingWorkspace(true);
+    try {
+      const spriteBundle = await engineRef.current.buildSpriteSheetBundle(state.exportSettings);
+      const slug = state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'character';
+      const characterSpecTs = generateRemotionCharacterSpecCode(state, spriteBundle.baseName);
+      const remotionActorTsx = generateRemotionOrbitcelActorCode(spriteBundle.baseName);
+      const presetJson = JSON.stringify(state, null, 2);
+
+      const res = await syncBundleToAnimasiWorkspace(workspaceDirRef.current, {
+        slug,
+        spriteBundle,
+        characterSpecTs,
+        remotionActorTsx,
+        presetJson,
+      });
+      showToast(`Berhasil menulis ${res.writtenPaths.length} file ke "${workspaceName}"!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyinkronkan ke workspace');
+    } finally {
+      setIsSyncingWorkspace(false);
+    }
+  }, [state, workspaceName, showToast]);
 
   const persistCastLibrary = (next: SavedCastEntry[]) => {
     setSavedCast(next);
@@ -637,7 +761,7 @@ export const App: React.FC = () => {
 
   const handleExportPng = useCallback(() => {
     engineRef.current?.exportSinglePng(state.exportSettings);
-    showToast('PNG frame aktif berhasil diekspor');
+    showToast('PNG frame aktif (+Prop 3D) berhasil diekspor');
   }, [state.exportSettings, showToast]);
 
   const handleExportTurnaround = useCallback(() => {
@@ -645,8 +769,8 @@ export const App: React.FC = () => {
     showToast(`Turnaround Sheet (${state.exportSettings.turnaroundAngles} sudut) berhasil diekspor`);
   }, [state.exportSettings, showToast]);
 
-  const handleExportSpriteSheet = useCallback(() => {
-    engineRef.current?.exportSpriteSheet(state.exportSettings);
+  const handleExportSpriteSheet = useCallback(async () => {
+    await engineRef.current?.exportSpriteSheet(state.exportSettings);
     showToast('Sprite Sheet PNG + manifest JSON berhasil diekspor');
   }, [state.exportSettings, showToast]);
 
@@ -657,7 +781,7 @@ export const App: React.FC = () => {
       await engineRef.current.exportVideoWebM(state.exportSettings, (pct) => {
         setVideoProgress(pct);
       });
-      showToast('Video WebM berhasil direkam & diunduh');
+      showToast(`Video WebM (${state.exportSettings.videoFps} FPS) berhasil direkam & diunduh`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal merekam video WebM');
     } finally {
@@ -670,11 +794,13 @@ export const App: React.FC = () => {
       <HeaderBar
         renderPass={state.renderPass}
         backdrop={state.backdrop}
+        qualityMode={state.style.qualityMode}
         hasCustomBackdrop={Boolean(state.customBackdropDataUrl)}
         canUndo={historyMeta.canUndo}
         canRedo={historyMeta.canRedo}
         onRenderPassChange={handleRenderPassChange}
         onBackdropChange={handleBackdropChange}
+        onQualityModeChange={handleQualityModeChange}
         onUploadCustomBackdrop={handleUploadCustomBackdrop}
         onUndo={handleUndo}
         onRedo={handleRedo}
@@ -686,6 +812,7 @@ export const App: React.FC = () => {
       <main className="workbench-main">
         <StageViewport
           canvasRef={canvasRef}
+          liveRefs={liveRefs}
           camera={state.camera}
           timeline={state.timeline}
           poseEditor={state.poseEditor}
@@ -696,6 +823,7 @@ export const App: React.FC = () => {
           showGridLines={state.style.showGridLines}
           audioEnvelope={audioEnvelope}
           onCameraChange={handleCameraChange}
+          onAnimateCameraTo={handleAnimateCameraTo}
           onTimelineChange={handleTimelineChange}
           onPoseEditorChange={handlePoseEditorChange}
           onStepFrame={handleStepFrame}
@@ -709,6 +837,8 @@ export const App: React.FC = () => {
           videoProgress={videoProgress}
           audioEnvelope={audioEnvelope}
           savedCast={savedCast}
+          workspaceName={workspaceName}
+          isSyncingWorkspace={isSyncingWorkspace}
           onTabChange={setActiveTab}
           onCharacterNameChange={(characterName) => setState((prev) => ({ ...prev, characterName }))}
           onResetCharacter={handleResetCharacter}
@@ -737,6 +867,9 @@ export const App: React.FC = () => {
           onSavePresetJson={handleSavePresetJson}
           onCopyRemotionSpec={handleCopyRemotionSpec}
           onDownloadRemotionSpec={handleDownloadRemotionSpec}
+          onCopyRemotionActorComponent={handleCopyRemotionActorComponent}
+          onConnectWorkspace={handleConnectWorkspace}
+          onSyncToWorkspace={handleSyncToWorkspace}
           onSaveToLibrary={handleSaveToLibrary}
           onLoadFromLibrary={handleLoadFromLibrary}
           onDeleteFromLibrary={handleDeleteFromLibrary}

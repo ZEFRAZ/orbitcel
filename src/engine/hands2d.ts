@@ -11,22 +11,23 @@ export interface DrawHandOptions {
   fillCol: string;
   outlineW?: number;
   frontCos?: number;
+  wristPitchDeg?: number;
 }
 
 /**
  * Modular 2D Cartoon Hand Renderer (6 gestures: relaxed, fist, open, point, grip, peace).
- * Orients naturally along forearm direction (`elbow -> wrist`) and handles handedness cleanly.
+ * Orients naturally along forearm direction (`elbow -> wrist`) + wrist articulation pitch.
  */
 export function drawHand2D(opts: DrawHandOptions): void {
-  const { p, elbow, wrist, side, gesture, u, fillCol, outlineW, frontCos = 1 } = opts;
+  const { p, elbow, wrist, side, gesture, u, fillCol, outlineW, frontCos = 1, wristPitchDeg = 0 } = opts;
   const g = p.g;
   const ow = outlineW ?? 2.6 * u;
   const dx = wrist[0] - elbow[0];
   const dy = wrist[1] - elbow[1];
   const len = Math.hypot(dx, dy);
-  const ang = len > 2 ? Math.atan2(dy, dx) : Math.PI * 0.5;
-  // Flip local hand-palm Y depending on character side & front/back facing so thumb points naturally inward!
+  const baseAng = len > 2 ? Math.atan2(dy, dx) : Math.PI * 0.5;
   const sFlip = (side === 'left' ? -1 : 1) * (frontCos >= 0 ? 1 : -1);
+  const ang = baseAng + (wristPitchDeg * Math.PI) / 180 * sFlip;
 
   const hr = 8.4 * u;
   const darkCol = shade(fillCol, 0.88);

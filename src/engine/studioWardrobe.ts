@@ -133,7 +133,7 @@ export function buildStudioTorsoPts(
   );
 }
 
-/** Draw all 6 360°-continuous footwear types (shoes, tall boots, ankle boots, strap sandals, clogs, barefoot). */
+/** Draw all 6 360°-continuous footwear types with natural heel-strike & toe-off ankle tilt! */
 export function drawFootwear360(opts: {
   p: Pen2D;
   ankle: P2;
@@ -143,14 +143,25 @@ export function drawFootwear360(opts: {
   bootCol: string;
   skinCol: string;
   outlineW: number;
+  anklePitchDeg?: number;
 }): void {
-  const { p, ankle, u, hipsYawDeg, footwearKind, bootCol, skinCol, outlineW } = opts;
+  const { p, ankle, u, hipsYawDeg, footwearKind, bootCol, skinCol, outlineW, anklePitchDeg = 0 } = opts;
   const yawRad = rad(hipsYawDeg);
   const sideDir = -Math.sin(yawRad);
   const frontCos = Math.cos(yawRad);
   const absSide = Math.abs(sideDir);
   const bx = ankle[0];
   const by = ankle[1] + 4 * u;
+
+  // Apply natural foot pitch rotation in side/3-4 stride views (heel strike & rear push-off!)
+  const tiltRad = rad(clamp(anklePitchDeg, -38, 38) * sideDir);
+  const g = p.g;
+  g.save();
+  if (Math.abs(tiltRad) > 0.01) {
+    g.translate(bx, by);
+    g.rotate(tiltRad);
+    g.translate(-bx, -by);
+  }
 
   const baseHalf = 12.5 * u;
   const toeExt = sideDir * 15 * u;
@@ -179,15 +190,16 @@ export function drawFootwear360(opts: {
       p.stroke([[bx - 3 * u, soleY - 4 * u], [bx - 3 * u, soleY]], 1.4 * u);
       p.stroke([[bx + 3 * u, soleY - 4 * u], [bx + 3 * u, soleY]], 1.4 * u);
     }
+    g.restore();
     return;
   }
 
   if (footwearKind === 'sandals_strap') {
     p.poly(bPts, skinCol, outlineW * 0.85);
-    // Crisp dark sandal sole + leather X-strap over instep!
     p.band([[leftX + 1 * u, soleY - 1.5 * u], [rightX - 1 * u, soleY - 1.5 * u]], bootCol, 4.4 * u, 1.4 * u, 'round');
     p.band([[ankleLeft + 1 * u, ankleTopY + 2 * u], [bx + toeExt * 0.45, soleY - 3 * u]], bootCol, 3.6 * u, 1.2 * u, 'round');
     p.band([[ankleRight - 1 * u, ankleTopY + 2 * u], [bx + toeExt * 0.45, soleY - 3 * u]], bootCol, 3.6 * u, 1.2 * u, 'round');
+    g.restore();
     return;
   }
 
@@ -206,6 +218,7 @@ export function drawFootwear360(opts: {
     if (p.pass !== 'depth') {
       p.band([[leftX + 1.5 * u, soleY - 1.5 * u], [rightX - 1.5 * u, soleY - 1.5 * u]], '#8c5d28', 3.4 * u, 0);
     }
+    g.restore();
     return;
   }
 
@@ -227,6 +240,7 @@ export function drawFootwear360(opts: {
       p.band([[ankleLeft - 2.5 * u, sTopY + 2 * u], [ankleRight + 2.5 * u, sTopY + 2 * u]], shade(bootCol, 0.72), 4.2 * u, 1.4 * u, 'round');
       p.band([[leftX + 1.5 * u, soleY - 1.4 * u], [rightX - 1.5 * u, soleY - 1.4 * u]], shade(bootCol, 0.55), 3.6 * u, 0);
     }
+    g.restore();
     return;
   }
 
@@ -238,6 +252,7 @@ export function drawFootwear360(opts: {
   if (frontCos < -0.32 && p.pass !== 'depth') {
     p.arc(bx, by + 2.5 * u, 9.5 * u, 4.5 * u, 195, 345, 2.0 * u, shade(bootCol, 0.52));
   }
+  g.restore();
 }
 
 /** Draws Studio leg with optional trouser pattern (pinstripe / plaid / lurik) + continuous 360° footwear. */
@@ -278,6 +293,7 @@ export function drawStudioLeg(
     bootCol: isMannequin ? '#d9cbb7' : studio.footwearColor,
     skinCol: studio.skinColor,
     outlineW: 2.8 * u,
+    anklePitchDeg: leg.anklePitchDeg ?? 0,
   });
 }
 
@@ -341,6 +357,7 @@ export function drawStudioArm(
     fillCol: handCol,
     outlineW: 2.6 * u,
     frontCos: bodyFrontCos,
+    wristPitchDeg: arm.wristPitchDeg ?? 0,
   });
 }
 

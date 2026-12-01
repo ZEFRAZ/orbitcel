@@ -32,6 +32,8 @@ interface InspectorPanelProps {
   videoProgress: number | null;
   audioEnvelope: AudioLipSyncEnvelope | null;
   savedCast: SavedCastEntry[];
+  workspaceName: string | null;
+  isSyncingWorkspace: boolean;
   onTabChange: (tab: InspectorTab) => void;
   onCharacterNameChange: (name: string) => void;
   onResetCharacter: () => void;
@@ -60,6 +62,9 @@ interface InspectorPanelProps {
   onSavePresetJson: () => void;
   onCopyRemotionSpec: () => void;
   onDownloadRemotionSpec: () => void;
+  onCopyRemotionActorComponent: () => void;
+  onConnectWorkspace: () => void;
+  onSyncToWorkspace: () => void;
   onSaveToLibrary: () => void;
   onLoadFromLibrary: (id: string) => void;
   onDeleteFromLibrary: (id: string) => void;
@@ -73,12 +78,14 @@ const TABS: Array<{ id: InspectorTab; label: string; icon: React.ReactNode }> = 
   { id: 'export', label: 'Ekspor', icon: <Download size={14} /> },
 ];
 
-export const InspectorPanel: React.FC<InspectorPanelProps> = ({
+export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   state,
   activeTab,
   videoProgress,
   audioEnvelope,
   savedCast,
+  workspaceName,
+  isSyncingWorkspace,
   onTabChange,
   onCharacterNameChange,
   onResetCharacter,
@@ -107,6 +114,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onSavePresetJson,
   onCopyRemotionSpec,
   onDownloadRemotionSpec,
+  onCopyRemotionActorComponent,
+  onConnectWorkspace,
+  onSyncToWorkspace,
   onSaveToLibrary,
   onLoadFromLibrary,
   onDeleteFromLibrary,
@@ -131,7 +141,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Sparkles size={12} />
-            ANIMASI STUDIO v4.0 · 360° MODULAR
+            ANIMASI STUDIO v5.0 · 60 FPS + 3D PROP
           </span>
           <button
             type="button"
@@ -217,7 +227,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             audioEnvelope={audioEnvelope}
             onExpressionPreset={onExpressionPreset}
             onExpressionChange={onExpressionChange}
-            onUploadAudio={handleAudioWrap(onUploadAudio)}
+            onUploadAudio={onUploadAudio}
             onClearAudio={onClearAudio}
           />
         )}
@@ -228,6 +238,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             renderPass={state.renderPass}
             videoProgress={videoProgress}
             savedCast={savedCast}
+            workspaceName={workspaceName}
+            isSyncingWorkspace={isSyncingWorkspace}
             onSettingsChange={onExportSettingsChange}
             onRenderPassChange={onRenderPassChange}
             onExportPng={onExportPng}
@@ -237,6 +249,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             onSavePresetJson={onSavePresetJson}
             onCopyRemotionSpec={onCopyRemotionSpec}
             onDownloadRemotionSpec={onDownloadRemotionSpec}
+            onCopyRemotionActorComponent={onCopyRemotionActorComponent}
+            onConnectWorkspace={onConnectWorkspace}
+            onSyncToWorkspace={onSyncToWorkspace}
             onSaveToLibrary={onSaveToLibrary}
             onLoadFromLibrary={onLoadFromLibrary}
             onDeleteFromLibrary={onDeleteFromLibrary}
@@ -245,8 +260,4 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       </div>
     </aside>
   );
-};
-
-function handleAudioWrap(fn: (f: File) => void) {
-  return fn;
-}
+});

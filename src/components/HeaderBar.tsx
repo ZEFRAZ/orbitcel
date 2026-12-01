@@ -1,15 +1,17 @@
 import React, { useRef } from 'react';
-import { Download, FolderOpen, ImagePlus, Layers, Redo2, RotateCcw, Sparkles, Undo2 } from 'lucide-react';
-import { RenderPassId, StageBackdropId } from '../types/workbench';
+import { Download, FolderOpen, Gauge, ImagePlus, Layers, Redo2, RotateCcw, Sparkles, Undo2 } from 'lucide-react';
+import { PerformanceQualityMode, RenderPassId, StageBackdropId } from '../types/workbench';
 
 interface HeaderBarProps {
   renderPass: RenderPassId;
   backdrop: StageBackdropId;
+  qualityMode: PerformanceQualityMode;
   hasCustomBackdrop: boolean;
   canUndo: boolean;
   canRedo: boolean;
   onRenderPassChange: (pass: RenderPassId) => void;
   onBackdropChange: (bg: StageBackdropId) => void;
+  onQualityModeChange: (mode: PerformanceQualityMode) => void;
   onUploadCustomBackdrop: (file: File) => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -34,14 +36,16 @@ const BACKDROP_OPTIONS: Array<{ id: StageBackdropId; label: string }> = [
   { id: 'custom-3d', label: 'Latar 3D' },
 ];
 
-export const HeaderBar: React.FC<HeaderBarProps> = ({
+export const HeaderBar: React.FC<HeaderBarProps> = React.memo(({
   renderPass,
   backdrop,
+  qualityMode,
   hasCustomBackdrop,
   canUndo,
   canRedo,
   onRenderPassChange,
   onBackdropChange,
+  onQualityModeChange,
   onUploadCustomBackdrop,
   onUndo,
   onRedo,
@@ -64,13 +68,35 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
         <div className="brand-title-wrap">
           <div className="brand-name">ORBITCEL</div>
-          <div className="brand-sub">360° Cel Character Workbench · Three.js</div>
+          <div className="brand-sub">v5.0 · 60 FPS Hybrid 2D/3D Studio</div>
         </div>
       </div>
 
       <div className="header-center-pills">
+        <div className="pill-group" role="group" aria-label="Mode Performa Laptop">
+          <span style={{ padding: '0 4px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
+            <Gauge size={13} />
+          </span>
+          <button
+            type="button"
+            className={`pill-btn ${qualityMode === 'performance' ? 'active' : ''}`}
+            onClick={() => onQualityModeChange('performance')}
+            title="Mode Ringan 60 FPS (4× lebih hemat RAM/GPU untuk laptop; ekspor tetap resolusi penuh)"
+          >
+            Ringan 60FPS
+          </button>
+          <button
+            type="button"
+            className={`pill-btn ${qualityMode === 'hd' ? 'active' : ''}`}
+            onClick={() => onQualityModeChange('hd')}
+            title="Mode Preview HD 2× Retina"
+          >
+            HD 2×
+          </button>
+        </div>
+
         <div className="pill-group" role="group" aria-label="Render Pass">
-          <span style={{ padding: '0 5px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
+          <span style={{ padding: '0 4px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
             <Sparkles size={13} />
           </span>
           {PASS_OPTIONS.map((opt) => (
@@ -86,7 +112,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         <div className="pill-group" role="group" aria-label="Latar Panggung">
-          <span style={{ padding: '0 5px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
+          <span style={{ padding: '0 4px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
             <Layers size={13} />
           </span>
           {BACKDROP_OPTIONS.map((opt) => (
@@ -193,4 +219,4 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       </div>
     </header>
   );
-};
+});

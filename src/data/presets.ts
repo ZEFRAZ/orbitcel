@@ -1039,12 +1039,18 @@ export function createZeroPose(): JointPose {
     head: { x: 0, y: 0, z: 0 },
     leftShoulder: { x: 0, y: 0, z: 0 },
     leftElbow: 0,
+    leftElbowRoll: 0,
+    leftWrist: 0,
     rightShoulder: { x: 0, y: 0, z: 0 },
     rightElbow: 0,
+    rightElbowRoll: 0,
+    rightWrist: 0,
     leftHip: { x: 0, y: 0, z: 0 },
     leftKnee: 0,
+    leftAnkle: 0,
     rightHip: { x: 0, y: 0, z: 0 },
     rightKnee: 0,
+    rightAnkle: 0,
   };
 }
 
@@ -1056,12 +1062,18 @@ export function clonePose(pose: JointPose): JointPose {
     head: { ...pose.head },
     leftShoulder: { ...pose.leftShoulder },
     leftElbow: pose.leftElbow,
+    leftElbowRoll: pose.leftElbowRoll ?? 0,
+    leftWrist: pose.leftWrist ?? 0,
     rightShoulder: { ...pose.rightShoulder },
     rightElbow: pose.rightElbow,
+    rightElbowRoll: pose.rightElbowRoll ?? 0,
+    rightWrist: pose.rightWrist ?? 0,
     leftHip: { ...pose.leftHip },
     leftKnee: pose.leftKnee,
+    leftAnkle: pose.leftAnkle ?? 0,
     rightHip: { ...pose.rightHip },
     rightKnee: pose.rightKnee,
+    rightAnkle: pose.rightAnkle ?? 0,
   };
 }
 
@@ -1269,15 +1281,21 @@ export const PROPORTION_PRESETS: Array<{ id: string; label: string; value: Propo
 ];
 
 export const DEFAULT_PROP_CUSTOM: PropCustomizationState = {
+  renderMode: '3d',
   attachSlot: 'rightHand',
   offsetX: 0,
   offsetY: 0,
+  offsetZ: 0,
   rotationDeg: 0,
+  rotXDeg: 0,
+  rotYDeg: 0,
   scale: 1.0,
   flipX: false,
   layerOrder: 'auto',
   customImageDataUrl: null,
   customImageName: null,
+  customGlbUrl: null,
+  customGlbName: null,
 };
 
 export const DEFAULT_PHYSICS: PhysicsState = {
@@ -1295,7 +1313,7 @@ export const HAND_GESTURE_OPTIONS: Array<{ id: HandGestureId; label: string }> =
 ];
 
 export const DEFAULT_WORKBENCH_STATE: WorkbenchState = {
-  version: 4,
+  version: 5,
   characterName: STUDIO_CAST_PRESETS.soekarno_1945.name,
   characterSubtitle: `${STUDIO_CAST_PRESETS.soekarno_1945.subtitle} · 360°`,
   studio: structuredClone(STUDIO_CAST_PRESETS.soekarno_1945.spec),
@@ -1309,6 +1327,7 @@ export const DEFAULT_WORKBENCH_STATE: WorkbenchState = {
     sceneLightAngleDeg: -125,
     showFloorShadow: true,
     showGridLines: true,
+    qualityMode: 'performance',
   },
   camera: {
     yaw: 0,
@@ -1329,7 +1348,7 @@ export const DEFAULT_WORKBENCH_STATE: WorkbenchState = {
     clip: 'walk',
     playing: true,
     speed: 1.0,
-    cadence: 24,
+    cadence: 60,
     loop: true,
     currentFrame: 0,
     customTotalFrames: 60,
@@ -1341,6 +1360,7 @@ export const DEFAULT_WORKBENCH_STATE: WorkbenchState = {
     pose: createZeroPose(),
     handGestures: { left: 'relaxed', right: 'relaxed' },
     ikDragEnabled: true,
+    showRigSkeleton: true,
     onionSkin: false,
   },
   renderPass: 'cel',
@@ -1350,11 +1370,11 @@ export const DEFAULT_WORKBENCH_STATE: WorkbenchState = {
   exportSettings: {
     resolution: 1024,
     transparentBg: true,
-    spriteFrames: 12,
+    spriteFrames: 16,
     spriteCols: 4,
     turnaroundAngles: 4,
     videoMode: 'loop',
-    videoFps: 24,
+    videoFps: 60,
   },
 };
 
@@ -1423,7 +1443,7 @@ export function normalizeWorkbenchState(raw: unknown): WorkbenchState {
   return {
     ...base,
     ...(r as Partial<WorkbenchState>),
-    version: 4,
+    version: 5,
     characterName: typeof r.characterName === 'string' && r.characterName.trim() ? r.characterName : base.characterName,
     characterSubtitle: typeof r.characterSubtitle === 'string' ? r.characterSubtitle : base.characterSubtitle,
     studio: {

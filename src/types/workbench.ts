@@ -293,16 +293,24 @@ export interface ProportionState {
   limbThickness: number; // 0.75 to 1.35
 }
 
+export type PropRenderMode = '3d' | '2d';
+
 export interface PropCustomizationState {
+  renderMode: PropRenderMode;
   attachSlot: PropAttachSlot;
   offsetX: number; // -120 to 120 px
   offsetY: number; // -120 to 120 px
-  rotationDeg: number; // -180 to 180
+  offsetZ: number; // -120 to 120 px (3D depth offset)
+  rotationDeg: number; // -180 to 180 (Z roll)
+  rotXDeg: number; // -180 to 180 (3D pitch)
+  rotYDeg: number; // -180 to 180 (3D yaw)
   scale: number; // 0.4 to 2.2
   flipX: boolean;
   layerOrder: 'auto' | 'front' | 'back';
   customImageDataUrl: string | null;
   customImageName: string | null;
+  customGlbUrl: string | null;
+  customGlbName: string | null;
 }
 
 export interface PhysicsState {
@@ -388,13 +396,19 @@ export interface JointPose {
   torso: Vec3Angles;
   head: Vec3Angles;
   leftShoulder: Vec3Angles;
-  leftElbow: number; // flex degrees (0 to 145)
+  leftElbow: number; // flex degrees (0 to 150)
+  leftElbowRoll?: number; // forearm twist/pole (-90 to 90)
+  leftWrist?: number; // hand tilt (-65 to 65)
   rightShoulder: Vec3Angles;
-  rightElbow: number; // flex degrees (0 to 145)
+  rightElbow: number; // flex degrees (0 to 150)
+  rightElbowRoll?: number; // forearm twist/pole (-90 to 90)
+  rightWrist?: number; // hand tilt (-65 to 65)
   leftHip: Vec3Angles;
-  leftKnee: number; // flex degrees (0 to 140)
+  leftKnee: number; // flex degrees (0 to 145)
+  leftAnkle?: number; // foot pitch (-45 to 45)
   rightHip: Vec3Angles;
-  rightKnee: number; // flex degrees (0 to 140)
+  rightKnee: number; // flex degrees (0 to 145)
+  rightAnkle?: number; // foot pitch (-45 to 45)
 }
 
 export interface ExpressionState {
@@ -410,6 +424,8 @@ export interface ExpressionState {
   fx: MicroFXState;
 }
 
+export type PerformanceQualityMode = 'performance' | 'hd';
+
 export interface StyleState {
   outlineThickness: number; // 0 to 2.5
   outlineColor: string;
@@ -417,6 +433,7 @@ export interface StyleState {
   sceneLightAngleDeg: number; // -180 to 180
   showFloorShadow: boolean;
   showGridLines: boolean;
+  qualityMode: PerformanceQualityMode;
 }
 
 export interface CameraState {
@@ -459,6 +476,7 @@ export interface PoseEditorState {
   pose: JointPose;
   handGestures: { left: HandGestureId; right: HandGestureId };
   ikDragEnabled: boolean;
+  showRigSkeleton: boolean;
   onionSkin: boolean;
 }
 
@@ -469,7 +487,7 @@ export interface ExportSettings {
   spriteCols: number;
   turnaroundAngles: 4 | 8;
   videoMode: 'loop' | 'turntable';
-  videoFps: 12 | 24 | 30;
+  videoFps: 12 | 24 | 30 | 60;
 }
 
 export interface WorkbenchState {

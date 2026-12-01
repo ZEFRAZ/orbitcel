@@ -35,36 +35,39 @@ export function drawCylindricalEars(opts: {
   const yawRad = rad(yawDeg);
   const frontCos = Math.cos(yawRad);
   const facingX = -Math.sin(yawRad);
-  const earY = cy + 3 * u;
-  const baseRy = 13.0 * u;
-  const isSideProfileZone = Math.abs(facingX) > 0.74 && frontCos > -0.22;
+  const absF = Math.abs(facingX);
+  const earY = cy + 5.5 * u;
+  const baseRy = 10.2 * u;
+  // Smooth continuous side-profile ear zone (zero abrupt pop!)
+  const isSideProfileZone = absF > 0.64 && frontCos > -0.28;
 
   for (const phiDeg of [90, -90] as const) {
     const rel = rad(phiDeg) - yawRad;
     const depthCos = Math.cos(rel);
     if (depthCos < -0.22) continue;
 
-    const isFrontEar = isSideProfileZone && depthCos > 0.42;
+    const isFrontEar = isSideProfileZone && depthCos > 0.34;
     if ((layer === 'front' && !isFrontEar) || (layer === 'behind' && isFrontEar)) continue;
 
-    const edgeX = cx + Math.sin(rel) * headRx * 0.96;
-    const canalX = cx - facingX * headRx * 0.16;
-    const blend = isFrontEar ? clamp((Math.abs(facingX) - 0.74) / 0.22, 0, 1) : 0;
+    const edgeX = cx + Math.sin(rel) * headRx * 0.94;
+    const canalX = cx - facingX * headRx * 0.14;
+    const rawT = clamp((absF - 0.64) / 0.28, 0, 1);
+    const blend = isFrontEar ? rawT * rawT * (3 - 2 * rawT) : 0;
     const ex = lerp(edgeX, canalX, blend);
-    const erx = lerp(9.2, 11.4, clamp(depthCos, 0, 1)) * clamp((depthCos + 0.28) / 0.45, 0.45, 1) * u;
-    const ery = clamp(baseRy, headRy * 0.18, headRy * 0.34);
+    const erx = lerp(6.8, 8.2, clamp(depthCos, 0, 1)) * clamp((depthCos + 0.28) / 0.45, 0.48, 1) * u;
+    const ery = clamp(baseRy, headRy * 0.16, headRy * 0.25);
 
-    p.ell(ex, earY, erx, ery, skinColor, ow * 0.78);
+    p.ell(ex, earY, erx, ery, skinColor, ow * 0.72);
     if (isFrontEar && p.pass !== 'depth') {
       const curlDir = facingX >= 0 ? -1 : 1;
       p.arc(
-        ex + curlDir * erx * 0.12,
-        earY + 1 * u,
-        erx * 0.48,
-        ery * 0.54,
-        curlDir > 0 ? -65 : 115,
-        curlDir > 0 ? 75 : 245,
-        2.1 * u
+        ex + curlDir * erx * 0.10,
+        earY + 0.8 * u,
+        erx * 0.42,
+        ery * 0.46,
+        curlDir > 0 ? -55 : 125,
+        curlDir > 0 ? 65 : 235,
+        1.8 * u
       );
     }
   }
@@ -158,11 +161,11 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
     }
   }
 
-  // 2. WHITE-SCLERA STUDIO EYES
+  // 2. WHITE-SCLERA STUDIO EYES (Refined horizontal aspect in side profile so eyes stay appealing!)
   const drawEye = (ex: number, side: -1 | 1, isNear: boolean) => {
-    const fScale = isNear ? clamp(compress * 1.15, 0.68, 1.0) : clamp(compress * 0.88, 0.44, 1.0);
+    const fScale = isNear ? clamp(compress * 1.18, 0.76, 1.0) : clamp(compress * 0.9, 0.48, 1.0);
     const kind = expr.eyeShape;
-    const lw = 3.8 * u;
+    const lw = 3.6 * u;
 
     if (kind === 'closed' || blink > 0.82) {
       p.arc(ex, eyeY + 1.5 * u, 9 * u * fScale, 4 * u, 15, 165, lw);
@@ -293,27 +296,32 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
     isLineart,
   });
 
-  // 5. SIDE-PROFILE NOSE NUB
-  if (Math.abs(facingX) > 0.62 && cosY > -0.15) {
+  // 5. CHARMING SOFT ROUNDED BUTTON NOSE (Smooth circular bump, ZERO pointy triangle beak!)
+  const absF = Math.abs(facingX);
+  if (absF > 0.52 && cosY > -0.25) {
     const dir = Math.sign(facingX);
-    const k = clamp((Math.abs(facingX) - 0.62) / 0.32, 0, 1);
-    const nx = cx + dir * headRx * 0.94;
-    const ny = eyeY + 12 * u;
-    const nw = 7.8 * k * u;
-    const nh = 7.0 * u;
-    const nPts: P2[] = [
-      [nx - dir * 2 * u, ny - nh],
-      [nx + dir * nw, ny - nh * 0.12],
-      [nx + dir * nw * 0.85, ny + nh * 0.45],
-      [nx - dir * 2 * u, ny + nh * 0.72],
-    ];
-    p.poly(nPts, skinColor, 0);
-    p.stroke(nPts, 2.8 * u);
+    const rawK = clamp((absF - 0.52) / 0.38, 0, 1);
+    const k = rawK * rawK * (3 - 2 * rawK);
+    const ncx = cx + dir * headRx * 0.92;
+    const ncy = eyeY + 10.5 * u;
+    const nrx = (3.4 + 3.4 * k) * u;
+    const nry = (3.6 + 1.4 * k) * u;
+    const aStart = dir > 0 ? -78 : 102;
+    const aEnd = dir > 0 ? 82 : 262;
+    const bumpPts: P2[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const a = rad(lerp(aStart, aEnd, i / 12));
+      bumpPts.push([ncx + Math.cos(a) * nrx, ncy + Math.sin(a) * nry]);
+    }
+    // Seamless skin fill blending softly into cheek + outer curved ink stroke only!
+    p.poly([...bumpPts, [ncx - dir * 5 * u, ncy + nry * 0.6], [ncx - dir * 5 * u, ncy - nry * 0.6]], skinColor, 0);
+    p.stroke(bumpPts, 2.7 * u);
   } else {
-    p.arc(faceX + facingX * 3 * u, eyeY + 12 * u, 2.4 * u, 2.0 * u, 20, 160, 2.0 * u);
+    p.arc(faceX + facingX * 3 * u, eyeY + 11.5 * u, 2.3 * u, 1.9 * u, 20, 160, 1.9 * u);
   }
 
-  const mx = faceX + facingX * 3 * u;
+  // Push mouth gracefully closer to front cheek edge in side profile so profile face looks balanced & cute!
+  const mx = lerp(faceX + facingX * 3 * u, cx + Math.sign(facingX || 1) * headRx * 0.70, clamp((absF - 0.58) / 0.42, 0, 1));
   const fCol = facialHairColor;
 
   // 6. 10 BEARDS (Drawn BEFORE Mouth — strictly jaw/chin anchored so mouth expressions remain 100% readable!)

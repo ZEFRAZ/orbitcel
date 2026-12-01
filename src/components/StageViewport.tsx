@@ -11,8 +11,16 @@ import {
   TimelineState,
 } from '../types/workbench';
 
+export interface StageLiveRefs {
+  scrubberRef: React.RefObject<HTMLInputElement>;
+  frameCounterRef: React.RefObject<HTMLDivElement>;
+  fpsBadgeRef: React.RefObject<HTMLSpanElement>;
+  angleBadgeRef: React.RefObject<HTMLSpanElement>;
+}
+
 interface StageViewportProps {
   canvasRef: React.RefObject<HTMLCanvasElement>;
+  liveRefs: StageLiveRefs;
   camera: CameraState;
   timeline: TimelineState;
   poseEditor: PoseEditorState;
@@ -23,6 +31,7 @@ interface StageViewportProps {
   showGridLines: boolean;
   audioEnvelope: AudioLipSyncEnvelope | null;
   onCameraChange: (patch: Partial<CameraState>) => void;
+  onAnimateCameraTo: (yaw: number, pitch?: number, zoom?: number) => void;
   onTimelineChange: (patch: Partial<TimelineState>) => void;
   onPoseEditorChange: (patch: Partial<PoseEditorState>) => void;
   onStepFrame: (delta: number) => void;
@@ -46,8 +55,9 @@ const PASS_LABELS: Record<RenderPassId, string> = {
   depth: 'DEPTH PASS',
 };
 
-export const StageViewport: React.FC<StageViewportProps> = ({
+export const StageViewport: React.FC<StageViewportProps> = React.memo(({
   canvasRef,
+  liveRefs,
   camera,
   timeline,
   poseEditor,
@@ -58,6 +68,7 @@ export const StageViewport: React.FC<StageViewportProps> = ({
   showGridLines,
   audioEnvelope,
   onCameraChange,
+  onAnimateCameraTo,
   onTimelineChange,
   onPoseEditorChange,
   onStepFrame,
@@ -102,7 +113,10 @@ export const StageViewport: React.FC<StageViewportProps> = ({
                 key={a.label}
                 type="button"
                 className={`angle-btn ${isAngleActive(a.yaw) ? 'active' : ''}`}
-                onClick={() => onCameraChange({ yaw: a.yaw, autoTurntable: false })}
+                onClick={() => {
+                  onCameraChange({ autoTurntable: false });
+                  onAnimateCameraTo(a.yaw);
+                }}
               >
                 {a.label}
               </button>
@@ -115,10 +129,10 @@ export const StageViewport: React.FC<StageViewportProps> = ({
             type="button"
             className={`btn btn-sm ${poseEditor.ikDragEnabled ? 'btn-primary' : 'btn-ghost'}`}
             onClick={() => onPoseEditorChange({ ikDragEnabled: !poseEditor.ikDragEnabled })}
-            title="Klik & seret langsung tangan/kaki/kepala di kanvas (2-Bone IK)"
+            title="Klik & seret langsung siku, lutut, pinggul, tangan, kaki & kepala di kanvas (11-Titik IK)"
           >
             <Hand size={13} />
-            IK
+            Rig IK
           </button>
           <button
             type="button"
@@ -148,10 +162,11 @@ export const StageViewport: React.FC<StageViewportProps> = ({
             {camera.projection === 'ortho' ? 'Ortho 2D' : 'Persp 2.5D'}
           </button>
           <span
+            ref={liveRefs.angleBadgeRef}
             className="angle-badge"
-            title="Klik untuk reset elevasi & zoom kamera"
+            title="Klik untuk reset elevasi & zoom kamera dengan transisi halus"
             style={{ cursor: 'pointer' }}
-            onClick={() => onCameraChange({ pitch: 6, zoom: 1.0 })}
+            onClick={() => onAnimateCameraTo(camera.yaw, 6, 1.0)}
           >
             {Math.round(camera.yaw)}° · P{Math.round(camera.pitch)}°
           </span>
@@ -179,11 +194,14 @@ export const StageViewport: React.FC<StageViewportProps> = ({
         <canvas ref={canvasRef} className="stage-canvas" style={{ position: 'relative', zIndex: 1 }} />
         <div className="stage-overlay-hint">
           {poseEditor.ikDragEnabled
-            ? 'Tarik titik sendi untuk pose IK · Seret kosong putar 360° · Scroll zoom'
+            ? 'Tarik ◆ siku/lutut atau ● tangan/kaki/pinggul/kepala · Seret kosong putar 360° · Scroll zoom'
             : 'Seret horizontal putar 360° · Vertikal ubah elevasi · Scroll zoom · Klik 2× reset'}
         </div>
         <div className="stage-pass-chip">
-          {PASS_LABELS[renderPass]} · {timeline.cadence} FPS
+          {PASS_LABELS[renderPass]} ·{' '}
+          <span ref={liveRefs.fpsBadgeRef} className="tabular">
+            {timeline.cadence} FPS
+          </span>
           {audioEnvelope ? ` · 🔊 ${audioEnvelope.fileName}` : ''}
         </div>
       </div>
@@ -292,12 +310,13 @@ export const StageViewport: React.FC<StageViewportProps> = ({
               </div>
             )}
             <input
+              ref={liveRefs.scrubberRef}
               type="range"
               className="studio-range"
               min={0}
               max={Math.max(1, totalFrames - 1)}
               step={1}
-              value={Math.min(totalFrames - 1, Math.max(0, Math.floor(timeline.currentFrame)))}
+              defaultValue={Math.min(totalFrames - 1, Math.max(0, Math.floor(timeline.currentFrame)))}
               onChange={(e) =>
                 onTimelineChange({
                   currentFrame: Number(e.target.value),
@@ -320,11 +339,11 @@ export const StageViewport: React.FC<StageViewportProps> = ({
             </button>
           )}
 
-          <div className="frame-counter">
+          <div ref={liveRefs.frameCounterRef} className="frame-counter">
             {Math.floor(timeline.currentFrame) + 1} / {totalFrames}
           </div>
         </div>
       </div>
     </section>
   );
-};
+});

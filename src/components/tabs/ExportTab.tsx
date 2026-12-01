@@ -1,5 +1,17 @@
 import React from 'react';
-import { Clapperboard, Code2, FileJson, Grid2X2, Image, LayoutGrid, Plus, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clapperboard,
+  Code2,
+  FileJson,
+  FolderSync,
+  Grid2X2,
+  Image,
+  LayoutGrid,
+  Link2,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { ExportSettings, RenderPassId, SavedCastEntry } from '../../types/workbench';
 
 interface ExportTabProps {
@@ -7,6 +19,8 @@ interface ExportTabProps {
   renderPass: RenderPassId;
   videoProgress: number | null;
   savedCast: SavedCastEntry[];
+  workspaceName: string | null;
+  isSyncingWorkspace: boolean;
   onSettingsChange: (patch: Partial<ExportSettings>) => void;
   onRenderPassChange: (pass: RenderPassId) => void;
   onExportPng: () => void;
@@ -16,6 +30,9 @@ interface ExportTabProps {
   onSavePresetJson: () => void;
   onCopyRemotionSpec: () => void;
   onDownloadRemotionSpec: () => void;
+  onCopyRemotionActorComponent: () => void;
+  onConnectWorkspace: () => void;
+  onSyncToWorkspace: () => void;
   onSaveToLibrary: () => void;
   onLoadFromLibrary: (id: string) => void;
   onDeleteFromLibrary: (id: string) => void;
@@ -34,6 +51,8 @@ export const ExportTab: React.FC<ExportTabProps> = ({
   renderPass,
   videoProgress,
   savedCast,
+  workspaceName,
+  isSyncingWorkspace,
   onSettingsChange,
   onRenderPassChange,
   onExportPng,
@@ -43,6 +62,9 @@ export const ExportTab: React.FC<ExportTabProps> = ({
   onSavePresetJson,
   onCopyRemotionSpec,
   onDownloadRemotionSpec,
+  onCopyRemotionActorComponent,
+  onConnectWorkspace,
+  onSyncToWorkspace,
   onSaveToLibrary,
   onLoadFromLibrary,
   onDeleteFromLibrary,
@@ -51,6 +73,64 @@ export const ExportTab: React.FC<ExportTabProps> = ({
 
   return (
     <>
+      {/* 1. DIRECT WORKSPACE SYNC BRIDGE TO ANIMASI_2d_3d */}
+      <div className="joint-group workspace-bridge-card">
+        <div className="joint-group-title">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--accent-bright)' }}>
+            <FolderSync size={14} />
+            Hubungkan ke Workspace `ANIMASI_2d_3d`
+          </span>
+          {workspaceName && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--success)', fontSize: 10.5 }}>
+              <CheckCircle2 size={12} />
+              {workspaceName}
+            </span>
+          )}
+        </div>
+
+        <div style={{ fontSize: 11.2, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+          Pilih folder <code>ANIMASI_2d_3d</code> sekali saja — ORBITCEL akan langsung menulis{' '}
+          <code>public/orbitcel/*.png + .json</code>, <code>*_spec.ts</code>, &amp; komponen 60 FPS{' '}
+          <code>&lt;OrbitcelActor /&gt;</code> siap pakai di Remotion!
+        </div>
+
+        <div className="control-grid-2">
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={isSyncingWorkspace || isRecording}
+            onClick={onConnectWorkspace}
+          >
+            <Link2 size={13} />
+            {workspaceName ? 'Ganti Folder' : 'Pilih Folder Proyek'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={!workspaceName || isSyncingWorkspace || isRecording}
+            onClick={onSyncToWorkspace}
+          >
+            <FolderSync size={13} />
+            {isSyncingWorkspace ? 'Menyinkronkan...' : 'Kirim ke Workspace'}
+          </button>
+        </div>
+
+        <div className="control-grid-3" style={{ marginTop: 2 }}>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onCopyRemotionSpec}>
+            <Code2 size={12} />
+            Salin Spec
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onDownloadRemotionSpec}>
+            <FileJson size={12} />
+            Unduh `.ts`
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onCopyRemotionActorComponent}>
+            <Code2 size={12} />
+            Salin Actor
+          </button>
+        </div>
+      </div>
+
       <div className="section-block">
         <div className="section-heading">Render Pass (3D Compositing & AI)</div>
         <div className="chip-wrap">
@@ -109,7 +189,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
           onClick={onExportPng}
         >
           <div>
-            <div className="export-meta-title">Ekspor PNG Frame Aktif</div>
+            <div className="export-meta-title">Ekspor PNG Frame Aktif (+Prop 3D)</div>
             <div className="export-meta-sub">
               {settings.resolution}×{settings.resolution}px ·{' '}
               {settings.transparentBg ? 'Alpha transparan' : 'Sesuai latar panggung'}
@@ -168,7 +248,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
               type="range"
               className="studio-range"
               min={4}
-              max={32}
+              max={48}
               step={2}
               value={settings.spriteFrames}
               onChange={(e) => onSettingsChange({ spriteFrames: Number(e.target.value) })}
@@ -199,7 +279,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
           <div>
             <div className="export-meta-title">Unduh Sprite Sheet PNG + JSON</div>
             <div className="export-meta-sub">
-              Siap tempel ke plane Three.js, Blender, Unity, atau After Effects
+              Siap tempel ke Remotion, Three.js, Blender, Unity, atau After Effects
             </div>
           </div>
           <Grid2X2 size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
@@ -207,7 +287,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
       </div>
 
       <div className="joint-group">
-        <div className="joint-group-title">Rekam Video WebM</div>
+        <div className="joint-group-title">Rekam Video WebM (Hingga 60 FPS)</div>
         <div className="control-grid-2">
           <button
             type="button"
@@ -225,8 +305,8 @@ export const ExportTab: React.FC<ExportTabProps> = ({
           </button>
         </div>
 
-        <div className="control-grid-3">
-          {([12, 24, 30] as const).map((fps) => (
+        <div className="control-grid-4">
+          {([12, 24, 30, 60] as const).map((fps) => (
             <button
               key={fps}
               type="button"
@@ -246,7 +326,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
         >
           <div>
             <div className="export-meta-title">
-              {isRecording ? `Merekam Video... ${videoProgress}%` : 'Ekspor Video WebM'}
+              {isRecording ? `Merekam Video... ${videoProgress}%` : `Ekspor Video WebM (${settings.videoFps} FPS)`}
             </div>
             <div className="export-meta-sub">
               {settings.videoMode === 'turntable'
@@ -263,7 +343,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
           <span>Galeri Karakter Lokal</span>
           <button type="button" className="btn btn-sm btn-primary" onClick={onSaveToLibrary}>
             <Plus size={12} />
-            Simpan Karakter Ini
+            Simpan
           </button>
         </div>
         {savedCast.length === 0 ? (
@@ -318,20 +398,6 @@ export const ExportTab: React.FC<ExportTabProps> = ({
         )}
       </div>
 
-      <div className="joint-group">
-        <div className="joint-group-title">Jembatan Pipeline `ANIMASI_2d_3d` (Remotion)</div>
-        <div className="control-grid-2">
-          <button type="button" className="btn btn-sm btn-primary" onClick={onCopyRemotionSpec}>
-            <Code2 size={13} />
-            Salin `CharacterSpec`
-          </button>
-          <button type="button" className="btn btn-sm" onClick={onDownloadRemotionSpec}>
-            <FileJson size={13} />
-            Unduh `cast_spec.ts`
-          </button>
-        </div>
-      </div>
-
       <button
         type="button"
         className="export-action-btn"
@@ -341,7 +407,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
         <div>
           <div className="export-meta-title">Simpan Preset Karakter (.json)</div>
           <div className="export-meta-sub">
-            Simpan warna, kostum, proporsi, pose & keyframe agar 100% konsisten
+            Simpan warna, kostum, prop 3D, proporsi, pose & keyframe agar 100% konsisten
           </div>
         </div>
         <FileJson size={18} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />

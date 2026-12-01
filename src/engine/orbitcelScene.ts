@@ -8,6 +8,7 @@ import {
   HandGestureId,
   JointPose,
   LipSyncVisemeId,
+  PerformanceQualityMode,
   PropId,
   RenderPassId,
   StageBackdropId,
@@ -22,6 +23,7 @@ import {
 import { sampleLipSyncAtTime } from './audioLipSync';
 import { IKHandleId, drawIKGizmoOverlay, hitTestIKHandle, solveIKDragStep } from './ik2d';
 import { CHAR_H, CHAR_W, P2, clamp } from './pen2d';
+import { Props3DManager } from './props3d';
 import { CharacterKinematics25D, solveCharacterKinematics25D } from './rig25d';
 import { renderStudioCharacter2D } from './studio2dRenderer';
 import { getStudioBodyMetrics } from './studioWardrobe';
@@ -30,16 +32,40 @@ const BASE_ANIM_FPS = 24;
 
 export interface EngineCallbacks {
   onFrameTick: (frame: number) => void;
+  onLiveTick?: (frameFloat: number, totalFrames: number, fps: number, liveYawDeg: number, livePitchDeg: number) => void;
   onCameraChange: (patch: Partial<CameraState>) => void;
   onPoseDrag?: (pose: JointPose) => void;
 }
 
+export interface SpriteSheetArtifactBundle {
+  pngBlob: Blob;
+  manifestJson: string;
+  baseName: string;
+  manifest: Record<string, unknown>;
+}
+
+function shortestAngleDeltaDeg(fromDeg: number, toDeg: number): number {
+  let d = ((toDeg - fromDeg + 540) % 360) - 180;
+  if (d < -180) d += 360;
+  return d;
+}
+
+function wrapYawDeg(deg: number): number {
+  let y = ((deg + 180) % 360 + 360) % 360 - 180;
+  if (y === -180) y = 180;
+  return y;
+}
+
 /**
- * ORBITCEL Three.js + Pure Animasi Studio True 2D Cel Character Engine.
+ * ORBITCEL v5.0 Three.js + Pure Animasi Studio 60 FPS Hybrid 2D/3D Engine.
  *
- * Uses Three.js (`WebGLRenderer`, `Scene`, `OrthographicCamera` / `PerspectiveCamera`,
- * 3D floor turntable compass ring & supersampled CanvasTexture Actor Card) to host
- * the 360° `Animasi Studio` (`ANIMASI_2d_3d` DNA) 2D character renderer.
+ * Optimizations & Upgrades:
+ * - Adaptive Performance Canvas (700x1050 1x live default -> 4x lighter GPU uploads for laptops; 1400x2100 HD option)
+ * - Zero-React-Rerender 60 FPS playback via `onLiveTick` direct DOM binding
+ * - Dirty-frame idle skipping (~0% CPU/GPU while paused!)
+ * - Real 3D Three.js cel-shaded props (`Props3DManager`) + `.GLB/.GLTF` uploader synced to 360° sockets
+ * - Shortest-arc 60 FPS damped camera angle transitions
+ * - 11-handle articulated IK rig (elbows, knees, hips, hands, feet, torso, crown head)
  */
 export class OrbitCelEngine {
   private readonly canvas: HTMLCanvasElement;
@@ -49,13 +75,15 @@ export class OrbitCelEngine {
   private readonly perspCamera: THREE.PerspectiveCamera;
   private readonly floorGuideGroup: THREE.Group;
   private readonly actorCard: THREE.Mesh;
+  private readonly props3D: Props3DManager;
 
-  // High-resolution supersampled 2D character texture (1400x2100 = 2x Retina of 700x1050 design space)
+  // Adaptive resolution 2D character texture canvas (1x Performance = 700x1050, 2x HD = 1400x2100)
   private readonly charCanvas: HTMLCanvasElement;
   private readonly charCtx: CanvasRenderingContext2D;
   private readonly charTexture: THREE.CanvasTexture;
   private readonly onionCanvas: HTMLCanvasElement;
   private readonly onionCtx: CanvasRenderingContext2D;
+  private currentQualityMode: PerformanceQualityMode;
 
   private readonly callbacks: EngineCallbacks;
   private state: WorkbenchState;
@@ -64,6 +92,17 @@ export class OrbitCelEngine {
   private frameFloat = 0;
   private clockSec = 0;
   private isExporting = false;
+  private renderDirty = true;
+
+  // Live FPS telemetry
+  private fpsSmoothed = 60;
+  private lastHudPushTime = 0;
+
+  // Smooth Camera Orbit Tweening
+  private cameraTweenTarget: { yaw: number; pitch?: number; zoom?: number } | null = null;
+  private liveYawDeg = 0;
+  private livePitchDeg = 6;
+  private liveZoom = 1.0;
 
   // Audio Lip-Sync & Secondary Physics State
   private lipSyncEnvelope: AudioLipSyncEnvelope | null = null;
@@ -78,7 +117,7 @@ export class OrbitCelEngine {
   private blendElapsed = 1;
   private readonly blendDuration = 0.16;
 
-  // Pointer drag + 2-Bone IK raycasting state
+  // Pointer drag + 11-Handle IK raycasting state
   private readonly raycaster = new THREE.Raycaster();
   private isDragging = false;
   private dragStartX = 0;
@@ -90,7 +129,7 @@ export class OrbitCelEngine {
   private ikDragStartDesignPt: P2 = [0, 0];
   private ikStartBasePose: JointPose | null = null;
   private ikStartEditorPose: JointPose | null = null;
-  private lastNotifiedFrame = -1;
+  private lastBlinkActive = false;
 
   private viewWidth = 800;
   private viewHeight = 600;
@@ -103,13 +142,20 @@ export class OrbitCelEngine {
     this.state = initialState;
     this.callbacks = callbacks;
     this.frameFloat = initialState.timeline.currentFrame;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.liveYawDeg = initialState.camera.yaw;
+    this.livePitchDeg = initialState.camera.pitch;
+    this.liveZoom = initialState.camera.zoom;
+    this.prevYawDeg = this.liveYawDeg;
+    this.currentQualityMode = initialState.style.qualityMode ?? 'performance';
+
+    this.dpr = this.computeTargetDpr(this.currentQualityMode);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: true,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setPixelRatio(this.dpr);
@@ -123,15 +169,16 @@ export class OrbitCelEngine {
     this.floorGuideGroup = this.createFloorTurntableCompass();
     this.worldScene.add(this.floorGuideGroup);
 
-    // 2. Supersampled 2x Retina 2D Actor Card mounted upright inside Three.js scene!
+    // 2. Adaptive-Resolution 2D Actor Card mounted upright inside Three.js scene!
+    const scaleFactor = this.currentQualityMode === 'hd' ? 2 : 1;
     this.charCanvas = document.createElement('canvas');
-    this.charCanvas.width = CHAR_W * 2;
-    this.charCanvas.height = CHAR_H * 2;
+    this.charCanvas.width = CHAR_W * scaleFactor;
+    this.charCanvas.height = CHAR_H * scaleFactor;
     this.charCtx = this.charCanvas.getContext('2d')!;
 
     this.onionCanvas = document.createElement('canvas');
-    this.onionCanvas.width = CHAR_W * 2;
-    this.onionCanvas.height = CHAR_H * 2;
+    this.onionCanvas.width = CHAR_W * scaleFactor;
+    this.onionCanvas.height = CHAR_H * scaleFactor;
     this.onionCtx = this.onionCanvas.getContext('2d')!;
 
     this.charTexture = new THREE.CanvasTexture(this.charCanvas);
@@ -143,7 +190,6 @@ export class OrbitCelEngine {
     const cardH = 2.68;
     const cardW = cardH * (CHAR_W / CHAR_H);
     const cardGeo = new THREE.PlaneGeometry(cardW, cardH);
-    // Align soleY (980 / 1050) precisely to Three.js floor y = 0!
     cardGeo.translate(0, cardH * (980 / CHAR_H - 0.5), 0);
 
     const cardMat = new THREE.MeshBasicMaterial({
@@ -156,6 +202,12 @@ export class OrbitCelEngine {
     this.actorCard.renderOrder = 2;
     this.worldScene.add(this.actorCard);
 
+    // 3. Real 3D Three.js Cel-Shaded Props Engine + GLB/GLTF Importer!
+    this.props3D = new Props3DManager(this.worldScene);
+    this.props3D.syncCustomGlb(initialState.propCustom.customGlbUrl, () => {
+      this.renderDirty = true;
+    });
+
     this.handleResize();
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     if (canvas.parentElement) {
@@ -164,6 +216,28 @@ export class OrbitCelEngine {
 
     this.bindPointerEvents();
     this.startLoop();
+  }
+
+  private computeTargetDpr(mode: PerformanceQualityMode): number {
+    const raw = window.devicePixelRatio || 1;
+    return mode === 'hd' ? Math.min(raw, 2) : Math.min(raw, 1.25);
+  }
+
+  private applyQualityModeIfChanged(mode: PerformanceQualityMode): void {
+    if (mode === this.currentQualityMode) return;
+    this.currentQualityMode = mode;
+    const scaleFactor = mode === 'hd' ? 2 : 1;
+    this.charCanvas.width = CHAR_W * scaleFactor;
+    this.charCanvas.height = CHAR_H * scaleFactor;
+    this.onionCanvas.width = CHAR_W * scaleFactor;
+    this.onionCanvas.height = CHAR_H * scaleFactor;
+    this.charTexture.dispose();
+    this.charTexture.needsUpdate = true;
+
+    this.dpr = this.computeTargetDpr(mode);
+    this.renderer.setPixelRatio(this.dpr);
+    this.renderer.setSize(this.viewWidth, this.viewHeight, false);
+    this.renderDirty = true;
   }
 
   private createFloorTurntableCompass(): THREE.Group {
@@ -185,7 +259,6 @@ export class OrbitCelEngine {
     });
     group.add(new THREE.Line(ringGeo, lineMat));
 
-    // Front (+Z) arrow tick rotating accurately in Three.js 3D space!
     const tickGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-0.075, 0, r + 0.02),
       new THREE.Vector3(0, 0, r + 0.14),
@@ -201,14 +274,38 @@ export class OrbitCelEngine {
     return group;
   }
 
+  public getCurrentFrame(): number {
+    return this.frameFloat;
+  }
+
+  public getCurrentCamera(): { yaw: number; pitch: number; zoom: number } {
+    return { yaw: this.liveYawDeg, pitch: this.livePitchDeg, zoom: this.liveZoom };
+  }
+
+  /**
+   * Smoothly animates camera yaw (shortest 360° arc) and optionally pitch/zoom at 60 FPS!
+   */
+  public animateCameraTo(targetYaw: number, targetPitch?: number, targetZoom?: number): void {
+    this.cameraTweenTarget = {
+      yaw: wrapYawDeg(targetYaw),
+      pitch: targetPitch,
+      zoom: targetZoom,
+    };
+    this.renderDirty = true;
+  }
+
   public setLipSyncEnvelope(env: AudioLipSyncEnvelope | null): void {
     this.lipSyncEnvelope = env;
+    this.renderDirty = true;
   }
 
   public updateState(next: WorkbenchState): void {
     const prevClip = this.state.timeline.clip;
     const prevMode = this.state.timeline.mode;
     const prevFrame = this.state.timeline.currentFrame;
+    const prevPlaying = this.state.timeline.playing;
+
+    this.applyQualityModeIfChanged(next.style.qualityMode ?? 'performance');
 
     if (next.propCustom.customImageDataUrl !== this.customPropUrlLoaded) {
       this.customPropUrlLoaded = next.propCustom.customImageDataUrl;
@@ -216,11 +313,27 @@ export class OrbitCelEngine {
         const img = new Image();
         img.onload = () => {
           this.customPropImage = img;
+          this.renderDirty = true;
         };
         img.src = this.customPropUrlLoaded;
       } else {
         this.customPropImage = null;
       }
+    }
+
+    this.props3D.syncCustomGlb(next.propCustom.customGlbUrl, () => {
+      this.renderDirty = true;
+    });
+
+    // Keep live camera synced when external UI sliders move (unless an active tween or drag owns it)
+    if (!this.isDragging && !this.cameraTweenTarget && !next.camera.autoTurntable) {
+      if (next.camera.yaw !== this.state.camera.yaw) this.liveYawDeg = next.camera.yaw;
+      if (next.camera.pitch !== this.state.camera.pitch) this.livePitchDeg = next.camera.pitch;
+      if (next.camera.zoom !== this.state.camera.zoom) this.liveZoom = next.camera.zoom;
+    } else if (next.camera.pitch !== this.state.camera.pitch && !this.isDragging) {
+      this.livePitchDeg = next.camera.pitch;
+    } else if (next.camera.zoom !== this.state.camera.zoom) {
+      this.liveZoom = next.camera.zoom;
     }
 
     if (next.timeline.clip !== prevClip || next.timeline.mode !== prevMode) {
@@ -229,14 +342,15 @@ export class OrbitCelEngine {
         this.blendElapsed = 0;
       }
       this.frameFloat = next.timeline.currentFrame;
-    } else if (
-      Math.abs(next.timeline.currentFrame - this.lastNotifiedFrame) > 0.01 &&
-      next.timeline.currentFrame !== prevFrame
-    ) {
+    } else if (next.timeline.currentFrame !== prevFrame) {
       this.frameFloat = next.timeline.currentFrame;
+    } else if (prevPlaying && !next.timeline.playing) {
+      // User just paused: report exact paused frame back to React once
+      this.callbacks.onFrameTick(Math.floor(this.frameFloat));
     }
 
     this.state = next;
+    this.renderDirty = true;
   }
 
   public getTotalFrames(state = this.state): number {
@@ -258,17 +372,18 @@ export class OrbitCelEngine {
     const rect = parent.getBoundingClientRect();
     this.viewWidth = Math.max(100, Math.floor(rect.width));
     this.viewHeight = Math.max(100, Math.floor(rect.height));
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = this.computeTargetDpr(this.currentQualityMode);
 
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(this.viewWidth, this.viewHeight, false);
     this.updateCameraMatrices(this.viewWidth / this.viewHeight);
+    this.renderDirty = true;
   }
 
-  private updateCameraMatrices(aspect: number, yawOverride?: number, pitchOverride?: number): void {
-    const yawDeg = yawOverride ?? this.state.camera.yaw;
-    const pitchDeg = pitchOverride ?? this.state.camera.pitch;
-    const zoom = this.state.camera.zoom;
+  private updateCameraMatrices(aspect: number, yawOverride?: number, pitchOverride?: number, zoomOverride?: number): void {
+    const yawDeg = yawOverride ?? this.liveYawDeg;
+    const pitchDeg = pitchOverride ?? this.livePitchDeg;
+    const zoom = zoomOverride ?? this.liveZoom;
 
     const yaw = THREE.MathUtils.degToRad(yawDeg);
     const pitch = THREE.MathUtils.degToRad(pitchDeg);
@@ -299,7 +414,7 @@ export class OrbitCelEngine {
     this.perspCamera.updateMatrixWorld(true);
     this.perspCamera.updateProjectionMatrix();
 
-    // Cylindrical billboard: Actor card rotates around Y to cleanly face camera while floor ring spins in 3D!
+    // Cylindrical billboard: Actor card rotates around Y to cleanly face camera while 3D props & floor compass spin in real 3D!
     this.actorCard.rotation.set(0, yaw, 0);
   }
 
@@ -347,6 +462,7 @@ export class OrbitCelEngine {
     } else if (cadence === 24) {
       evalFrame = Math.floor(evalFrame);
     }
+    // cadence === 60: keep continuous floating-point sub-frame for silky 60 FPS motion!
 
     const phase = totalFrames > 0 ? evalFrame / totalFrames : 0;
 
@@ -441,8 +557,17 @@ export class OrbitCelEngine {
       pass: RenderPassId;
       disableBlend?: boolean;
       springLagPx?: number;
+      skipProp2D?: boolean;
     }
-  ): { pose: JointPose; basePose: JointPose; effYaw: number; effPitch: number } {
+  ): {
+    pose: JointPose;
+    basePose: JointPose;
+    effYaw: number;
+    effPitch: number;
+    activeProp: Exclude<PropId, 'auto'>;
+    phase: number;
+    kin: CharacterKinematics25D;
+  } {
     const ev = this.evaluatePoseAndExpression(
       options.frameValue,
       options.timeSec,
@@ -451,12 +576,14 @@ export class OrbitCelEngine {
     const effYaw = ev.cameraYawOverride ?? options.yawDeg;
     const effPitch = ev.cameraPitchOverride ?? options.pitchDeg;
     const activeProp = ev.propOverride ?? this.getActiveProp();
+    const skipProp2D =
+      options.skipProp2D ??
+      this.props3D.hasActive3DProp(activeProp, this.state.propCustom, this.state.studio.mannequinMode);
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Fit 700x1050 design space cleanly centered inside any aspect ratio
     const scale = Math.min(w / CHAR_W, h / CHAR_H);
     const ox = (w - CHAR_W * scale) * 0.5;
     const oy = (h - CHAR_H * scale) * 0.5;
@@ -482,10 +609,12 @@ export class OrbitCelEngine {
       handGestures: ev.handGestures,
       propCustom: this.state.propCustom,
       customPropImage: this.customPropImage,
+      skipProp2D,
     });
 
     ctx.restore();
-    return { pose: ev.pose, basePose: ev.basePose, effYaw, effPitch };
+    const kin = this.computeKinematicsForPose(ev.pose, effYaw, effPitch);
+    return { pose: ev.pose, basePose: ev.basePose, effYaw, effPitch, activeProp, phase: ev.phase, kin };
   }
 
   private renderOnionGhost(frameDelta: number, tintHex: string, alpha: number): void {
@@ -496,15 +625,15 @@ export class OrbitCelEngine {
     g.clearRect(0, 0, this.onionCanvas.width, this.onionCanvas.height);
 
     this.drawCharacterOntoContext(g, this.onionCanvas.width, this.onionCanvas.height, {
-      yawDeg: this.state.camera.yaw,
-      pitchDeg: this.state.camera.pitch,
+      yawDeg: this.liveYawDeg,
+      pitchDeg: this.livePitchDeg,
       frameValue: f,
       timeSec: f / BASE_ANIM_FPS,
       pass: 'flat',
       disableBlend: true,
+      skipProp2D: true,
     });
 
-    // Tint the onion ghost uniformly cleanly using source-in
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-in';
@@ -521,8 +650,8 @@ export class OrbitCelEngine {
 
   private renderLiveFrame(): void {
     const main = this.drawCharacterOntoContext(this.charCtx, this.charCanvas.width, this.charCanvas.height, {
-      yawDeg: this.state.camera.yaw,
-      pitchDeg: this.state.camera.pitch,
+      yawDeg: this.liveYawDeg,
+      pitchDeg: this.livePitchDeg,
       frameValue: this.frameFloat,
       timeSec: this.clockSec,
       pass: this.state.renderPass,
@@ -539,28 +668,46 @@ export class OrbitCelEngine {
       this.charCtx.restore();
     }
 
-    // Live IK Gizmo Handles (NEVER drawn into exports!)
+    // Live 11-Handle Articulated IK Gizmo + Bone Skeleton (NEVER drawn into exports!)
     if (
       this.state.poseEditor.ikDragEnabled &&
       this.state.style.showGridLines &&
       this.state.renderPass !== 'depth' &&
       this.state.renderPass !== 'lineart'
     ) {
-      const kin = this.computeKinematicsForPose(main.pose, main.effYaw, main.effPitch);
       this.charCtx.save();
       const s = this.charCanvas.width / CHAR_W;
       this.charCtx.setTransform(s, 0, 0, s, 0, 0);
-      drawIKGizmoOverlay(this.charCtx, kin, this.activeIKHandle, this.hoverIKHandle);
+      drawIKGizmoOverlay(
+        this.charCtx,
+        main.kin,
+        this.activeIKHandle,
+        this.hoverIKHandle,
+        this.state.poseEditor.showRigSkeleton
+      );
       this.charCtx.restore();
     }
 
     this.charTexture.needsUpdate = true;
+
+    // Sync real 3D Three.js Cel-Shaded Prop to character hand/head/torso/back socket!
+    this.props3D.syncTransform({
+      kin: main.kin,
+      activeProp: main.activeProp,
+      propCustom: this.state.propCustom,
+      cameraYawDeg: main.effYaw,
+      renderPass: this.state.renderPass,
+      mannequinMode: this.state.studio.mannequinMode,
+      phaseTime: main.phase,
+      lightAngleDeg: this.state.style.sceneLightAngleDeg,
+    });
 
     this.floorGuideGroup.visible =
       this.state.style.showGridLines &&
       this.state.renderPass !== 'lineart' &&
       this.state.renderPass !== 'depth';
 
+    this.updateCameraMatrices(this.viewWidth / this.viewHeight, main.effYaw, main.effPitch, this.liveZoom);
     this.renderer.render(this.worldScene, this.getActiveCamera());
   }
 
@@ -595,50 +742,112 @@ export class OrbitCelEngine {
     this.lastTime = performance.now();
     const tick = (now: number) => {
       this.rafId = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
+      const dt = Math.min(0.05, rawDt);
       this.lastTime = now;
 
       if (this.isExporting) return;
+
+      // Smoothed real FPS calculation
+      const instFps = Math.min(120, 1 / rawDt);
+      this.fpsSmoothed = this.fpsSmoothed * 0.88 + instFps * 0.12;
 
       this.clockSec += dt;
       this.blendElapsed += dt;
 
       const totalFrames = this.getTotalFrames();
+      let activeMotion = false;
 
+      // 1. Timeline playback (ZERO React setState while playing!)
       if (this.state.timeline.playing) {
+        activeMotion = true;
         this.frameFloat += dt * BASE_ANIM_FPS * this.state.timeline.speed;
         if (this.state.timeline.loop) {
           this.frameFloat = ((this.frameFloat % totalFrames) + totalFrames) % totalFrames;
         } else if (this.frameFloat >= totalFrames - 1) {
           this.frameFloat = totalFrames - 1;
         }
-        const intFrame = Math.floor(this.frameFloat);
-        if (intFrame !== this.lastNotifiedFrame) {
-          this.lastNotifiedFrame = intFrame;
-          this.callbacks.onFrameTick(intFrame);
+      }
+
+      // 2. Smooth 60 FPS Camera Orbit Preset Tweening (shortest-arc 360°!)
+      if (this.cameraTweenTarget && !this.isDragging) {
+        activeMotion = true;
+        const alpha = 1 - Math.exp(-11.5 * dt);
+        const dyaw = shortestAngleDeltaDeg(this.liveYawDeg, this.cameraTweenTarget.yaw);
+        this.liveYawDeg = wrapYawDeg(this.liveYawDeg + dyaw * alpha);
+
+        let pitchDone = true;
+        if (this.cameraTweenTarget.pitch !== undefined) {
+          const dp = this.cameraTweenTarget.pitch - this.livePitchDeg;
+          this.livePitchDeg += dp * alpha;
+          pitchDone = Math.abs(dp) < 0.12;
+        }
+        let zoomDone = true;
+        if (this.cameraTweenTarget.zoom !== undefined) {
+          const dz = this.cameraTweenTarget.zoom - this.liveZoom;
+          this.liveZoom += dz * alpha;
+          zoomDone = Math.abs(dz) < 0.005;
+        }
+
+        if (Math.abs(dyaw) < 0.18 && pitchDone && zoomDone) {
+          const done = this.cameraTweenTarget;
+          this.liveYawDeg = done.yaw;
+          if (done.pitch !== undefined) this.livePitchDeg = done.pitch;
+          if (done.zoom !== undefined) this.liveZoom = done.zoom;
+          this.cameraTweenTarget = null;
+          this.callbacks.onCameraChange({
+            yaw: Math.round(this.liveYawDeg),
+            ...(done.pitch !== undefined ? { pitch: Math.round(this.livePitchDeg) } : {}),
+            ...(done.zoom !== undefined ? { zoom: Number(this.liveZoom.toFixed(2)) } : {}),
+          });
         }
       }
 
-      if (this.state.camera.autoTurntable && !this.isDragging) {
-        let nextYaw = this.state.camera.yaw + this.state.camera.turntableSpeed * dt;
-        if (nextYaw > 180) nextYaw -= 360;
-        if (nextYaw < -180) nextYaw += 360;
-        this.state = {
-          ...this.state,
-          camera: { ...this.state.camera, yaw: nextYaw },
-        };
-        this.callbacks.onCameraChange({ yaw: Math.round(nextYaw) });
+      // 3. Auto-Turntable 360° Spin (ZERO React setState spam!)
+      if (this.state.camera.autoTurntable && !this.isDragging && !this.cameraTweenTarget) {
+        activeMotion = true;
+        this.liveYawDeg = wrapYawDeg(this.liveYawDeg + this.state.camera.turntableSpeed * dt);
       }
 
-      // Secondary Spring Follow-Through (yaw angular velocity damps smoothly into cape/hair/plume trail!)
-      let yawDelta = this.state.camera.yaw - this.prevYawDeg;
-      if (yawDelta > 180) yawDelta -= 360;
-      if (yawDelta < -180) yawDelta += 360;
-      this.prevYawDeg = this.state.camera.yaw;
-      const targetSpring = clamp(yawDelta * 2.8, -32, 32);
+      // 4. Secondary Spring Follow-Through
+      let yawDelta = shortestAngleDeltaDeg(this.prevYawDeg, this.liveYawDeg);
+      this.prevYawDeg = this.liveYawDeg;
+      const targetSpring = clamp(yawDelta * 2.4, -30, 30);
       this.springLagPx = this.springLagPx * Math.exp(-8 * dt) + targetSpring * (1 - Math.exp(-12 * dt));
+      if (Math.abs(this.springLagPx) > 0.06) {
+        activeMotion = true;
+      } else {
+        this.springLagPx = 0;
+      }
 
-      this.updateCameraMatrices(this.viewWidth / this.viewHeight);
+      if (this.blendElapsed < this.blendDuration) activeMotion = true;
+      if (this.state.expression.lipSync) activeMotion = true;
+
+      // Auto-blink wake only during the 0.18s blink window every 3.4s when idle
+      const blinkNow = this.state.expression.autoBlink && (this.clockSec % 3.4) > 3.22;
+      if (blinkNow || blinkNow !== this.lastBlinkActive) {
+        this.lastBlinkActive = blinkNow;
+        activeMotion = true;
+      }
+
+      // Push lightweight DOM HUD update (direct ref update, zero React re-renders!)
+      if (this.callbacks.onLiveTick && (activeMotion || this.renderDirty || now - this.lastHudPushTime > 400)) {
+        this.lastHudPushTime = now;
+        this.callbacks.onLiveTick(
+          this.frameFloat,
+          totalFrames,
+          Math.round(this.fpsSmoothed),
+          this.liveYawDeg,
+          this.livePitchDeg
+        );
+      }
+
+      // Dirty-Frame Skip: when completely idle, DO NOT re-render canvas or upload GPU texture!
+      if (!activeMotion && !this.renderDirty) {
+        return;
+      }
+
+      this.renderDirty = false;
       this.renderLiveFrame();
     };
 
@@ -651,15 +860,15 @@ export class OrbitCelEngine {
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
 
-      // Check direct 2-Bone IK Handle hit on Actor Card first!
+      // Check direct 11-Handle Articulated IK hit on Actor Card first!
       if (this.state.poseEditor.ikDragEnabled && this.callbacks.onPoseDrag) {
         const pt = this.screenToDesignPoint(e.clientX, e.clientY);
         if (pt) {
           const ev = this.evaluatePoseAndExpression(this.frameFloat, this.clockSec, true);
           const kin = this.computeKinematicsForPose(
             ev.pose,
-            ev.cameraYawOverride ?? this.state.camera.yaw,
-            ev.cameraPitchOverride ?? this.state.camera.pitch
+            ev.cameraYawOverride ?? this.liveYawDeg,
+            ev.cameraPitchOverride ?? this.livePitchDeg
           );
           const hit = hitTestIKHandle(kin, pt[0], pt[1]);
           if (hit) {
@@ -667,17 +876,19 @@ export class OrbitCelEngine {
             this.ikDragStartDesignPt = pt;
             this.ikStartBasePose = clonePose(ev.basePose);
             this.ikStartEditorPose = clonePose(this.state.poseEditor.pose);
+            this.renderDirty = true;
             el.setPointerCapture(e.pointerId);
             return;
           }
         }
       }
 
+      this.cameraTweenTarget = null;
       this.isDragging = true;
       this.dragStartX = e.clientX;
       this.dragStartY = e.clientY;
-      this.dragStartYaw = this.state.camera.yaw;
-      this.dragStartPitch = this.state.camera.pitch;
+      this.dragStartYaw = this.liveYawDeg;
+      this.dragStartPitch = this.livePitchDeg;
       el.setPointerCapture(e.pointerId);
     };
 
@@ -692,26 +903,28 @@ export class OrbitCelEngine {
           startBasePose: this.ikStartBasePose,
           startEditorPose: this.ikStartEditorPose,
           blendMode: this.state.poseEditor.blendMode,
-          cameraYawDeg: this.state.camera.yaw,
-          cameraPitchDeg: this.state.camera.pitch,
+          cameraYawDeg: this.liveYawDeg,
+          cameraPitchDeg: this.livePitchDeg,
           metrics: this.getKinematicsMetrics(),
           proportions: this.state.proportions,
         });
         this.callbacks.onPoseDrag(nextPose);
+        this.renderDirty = true;
         return;
       }
 
       if (!this.isDragging) {
         if (this.state.poseEditor.ikDragEnabled) {
           const pt = this.screenToDesignPoint(e.clientX, e.clientY);
+          let nextHover: IKHandleId | null = null;
           if (pt && this.lastPoseRendered) {
-            const kin = this.computeKinematicsForPose(this.lastPoseRendered, this.state.camera.yaw, this.state.camera.pitch);
-            const h = hitTestIKHandle(kin, pt[0], pt[1]);
-            this.hoverIKHandle = h;
-            el.style.cursor = h ? 'pointer' : 'grab';
-          } else {
-            this.hoverIKHandle = null;
-            el.style.cursor = 'grab';
+            const kin = this.computeKinematicsForPose(this.lastPoseRendered, this.liveYawDeg, this.livePitchDeg);
+            nextHover = hitTestIKHandle(kin, pt[0], pt[1]);
+          }
+          if (nextHover !== this.hoverIKHandle) {
+            this.hoverIKHandle = nextHover;
+            el.style.cursor = nextHover ? 'pointer' : 'grab';
+            this.renderDirty = true;
           }
         }
         return;
@@ -720,26 +933,15 @@ export class OrbitCelEngine {
       const dx = e.clientX - this.dragStartX;
       const dy = e.clientY - this.dragStartY;
 
-      let nextYaw = this.dragStartYaw - dx * 0.65;
-      while (nextYaw > 180) nextYaw -= 360;
-      while (nextYaw < -180) nextYaw += 360;
-
-      const nextPitch = THREE.MathUtils.clamp(this.dragStartPitch + dy * 0.28, -25, 45);
-
-      this.state = {
-        ...this.state,
-        camera: { ...this.state.camera, yaw: nextYaw, pitch: nextPitch },
-      };
-
-      this.callbacks.onCameraChange({
-        yaw: Math.round(nextYaw),
-        pitch: Math.round(nextPitch),
-      });
+      this.liveYawDeg = wrapYawDeg(this.dragStartYaw - dx * 0.65);
+      this.livePitchDeg = THREE.MathUtils.clamp(this.dragStartPitch + dy * 0.28, -25, 45);
+      this.renderDirty = true;
     };
 
     const onPointerUp = (e: PointerEvent) => {
       if (this.activeIKHandle) {
         this.activeIKHandle = null;
+        this.renderDirty = true;
         if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
         return;
       }
@@ -748,29 +950,28 @@ export class OrbitCelEngine {
       if (el.hasPointerCapture(e.pointerId)) {
         el.releasePointerCapture(e.pointerId);
       }
+      // Sync final dragged camera angle back to React once cleanly!
+      this.callbacks.onCameraChange({
+        yaw: Math.round(this.liveYawDeg),
+        pitch: Math.round(this.livePitchDeg),
+      });
     };
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const factor = e.deltaY > 0 ? -0.08 : 0.08;
       const nextZoom = THREE.MathUtils.clamp(
-        Math.round((this.state.camera.zoom + factor) * 100) / 100,
+        Math.round((this.liveZoom + factor) * 100) / 100,
         0.6,
         2.2
       );
-      this.state = {
-        ...this.state,
-        camera: { ...this.state.camera, zoom: nextZoom },
-      };
+      this.liveZoom = nextZoom;
+      this.renderDirty = true;
       this.callbacks.onCameraChange({ zoom: nextZoom });
     };
 
     const onDoubleClick = () => {
-      this.state = {
-        ...this.state,
-        camera: { ...this.state.camera, pitch: 6, zoom: 1.0 },
-      };
-      this.callbacks.onCameraChange({ pitch: 6, zoom: 1.0 });
+      this.animateCameraTo(this.liveYawDeg, 6, 1.0);
     };
 
     el.addEventListener('pointerdown', onPointerDown);
@@ -791,7 +992,8 @@ export class OrbitCelEngine {
   }
 
   // ---------------------------------------------------------------------------
-  // PRODUCTION EXPORTERS (PNG, TURNAROUND 4/8, SPRITE SHEET + JSON, WEBM)
+  // PRODUCTION EXPORTERS (PNG, TURNAROUND 4/8, SPRITE SHEET + JSON, WEBM 60FPS)
+  // Includes real 3D Three.js props composited seamlessly!
   // ---------------------------------------------------------------------------
   private getBackdropFillHex(backdrop: StageBackdropId): string {
     switch (backdrop) {
@@ -815,21 +1017,83 @@ export class OrbitCelEngine {
   }): HTMLCanvasElement {
     const { size, transparent, yaw, pitch, frame, pass } = options;
     const activePass = pass ?? this.state.renderPass;
+    const targetYaw = yaw ?? this.liveYawDeg;
+    const targetPitch = pitch ?? this.livePitchDeg;
+    const fVal = frame ?? this.frameFloat;
+
+    const activeProp = this.getActiveProp();
+    const use3D = this.props3D.hasActive3DProp(activeProp, this.state.propCustom, this.state.studio.mannequinMode);
 
     const fg = document.createElement('canvas');
     fg.width = size;
     fg.height = size;
     const fgCtx = fg.getContext('2d')!;
-    const fVal = frame ?? this.frameFloat;
 
-    this.drawCharacterOntoContext(fgCtx, size, size, {
-      yawDeg: yaw ?? this.state.camera.yaw,
-      pitchDeg: pitch ?? this.state.camera.pitch,
-      frameValue: fVal,
-      timeSec: fVal / BASE_ANIM_FPS,
-      pass: activePass,
-      disableBlend: true,
-    });
+    if (use3D) {
+      // Composite ActorCard + real Three.js 3D prop via WebGL renderer synchronously!
+      const prevW = this.charCanvas.width;
+      const prevH = this.charCanvas.height;
+      const exportTexW = CHAR_W * 2;
+      const exportTexH = CHAR_H * 2;
+      if (prevW !== exportTexW || prevH !== exportTexH) {
+        this.charCanvas.width = exportTexW;
+        this.charCanvas.height = exportTexH;
+      }
+
+      const main = this.drawCharacterOntoContext(this.charCtx, exportTexW, exportTexH, {
+        yawDeg: targetYaw,
+        pitchDeg: targetPitch,
+        frameValue: fVal,
+        timeSec: fVal / BASE_ANIM_FPS,
+        pass: activePass,
+        disableBlend: true,
+        skipProp2D: true,
+      });
+      this.charTexture.needsUpdate = true;
+
+      this.props3D.syncTransform({
+        kin: main.kin,
+        activeProp: main.activeProp,
+        propCustom: this.state.propCustom,
+        cameraYawDeg: main.effYaw,
+        renderPass: activePass,
+        mannequinMode: this.state.studio.mannequinMode,
+        phaseTime: main.phase,
+        lightAngleDeg: this.state.style.sceneLightAngleDeg,
+      });
+
+      const prevFloorVis = this.floorGuideGroup.visible;
+      this.floorGuideGroup.visible = false;
+
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(size, size, false);
+      this.updateCameraMatrices(1, main.effYaw, main.effPitch, 1.0);
+      this.renderer.render(this.worldScene, this.getActiveCamera());
+
+      // Synchronously capture rendered WebGL framebuffer (valid even with preserveDrawingBuffer: false!)
+      fgCtx.drawImage(this.renderer.domElement, 0, 0, size, size);
+
+      // Restore live viewport sizing & texture
+      this.floorGuideGroup.visible = prevFloorVis;
+      if (prevW !== exportTexW || prevH !== exportTexH) {
+        this.charCanvas.width = prevW;
+        this.charCanvas.height = prevH;
+      }
+      this.renderer.setPixelRatio(this.dpr);
+      this.renderer.setSize(this.viewWidth, this.viewHeight, false);
+      this.updateCameraMatrices(this.viewWidth / this.viewHeight);
+      this.renderDirty = true;
+    } else {
+      this.drawCharacterOntoContext(fgCtx, size, size, {
+        yawDeg: targetYaw,
+        pitchDeg: targetPitch,
+        frameValue: fVal,
+        timeSec: fVal / BASE_ANIM_FPS,
+        pass: activePass,
+        disableBlend: true,
+        skipProp2D: false,
+      });
+    }
 
     if (transparent) return fg;
 
@@ -851,11 +1115,12 @@ export class OrbitCelEngine {
         transparent: settings.transparentBg,
       });
       const slug = this.state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'character';
-      const yawInt = Math.round(this.state.camera.yaw);
+      const yawInt = Math.round(this.liveYawDeg);
       const frameInt = Math.floor(this.frameFloat);
       this.downloadCanvasPng(out, `orbitcel_${slug}_${this.state.renderPass}_f${frameInt}_${yawInt}deg.png`);
     } finally {
       this.isExporting = false;
+      this.renderDirty = true;
     }
   }
 
@@ -902,7 +1167,7 @@ export class OrbitCelEngine {
       ctx.fillStyle = settings.transparentBg ? '#2c2320' : isDark ? '#ece5d8' : '#2c2320';
       ctx.font = '700 24px "Plus Jakarta Sans", sans-serif';
       ctx.fillText(
-        `ORBITCEL TURNAROUND — ${this.state.characterName.toUpperCase()} (ANIMASI STUDIO)`,
+        `ORBITCEL v5.0 TURNAROUND — ${this.state.characterName.toUpperCase()}`,
         pad,
         42
       );
@@ -923,7 +1188,7 @@ export class OrbitCelEngine {
           size: cell,
           transparent: true,
           yaw: a.yaw,
-          pitch: this.state.camera.pitch,
+          pitch: this.livePitchDeg,
         });
         ctx.drawImage(frameCanvas, x, y, cell, cell);
 
@@ -938,13 +1203,14 @@ export class OrbitCelEngine {
       this.downloadCanvasPng(sheet, `orbitcel_${slug}_turnaround_${angles.length}angles.png`);
     } finally {
       this.isExporting = false;
+      this.renderDirty = true;
     }
   }
 
-  public exportSpriteSheet(settings: ExportSettings): void {
+  public async buildSpriteSheetBundle(settings: ExportSettings): Promise<SpriteSheetArtifactBundle> {
     this.isExporting = true;
     try {
-      const count = Math.max(2, Math.min(48, settings.spriteFrames));
+      const count = Math.max(2, Math.min(60, settings.spriteFrames));
       const cols = Math.max(1, Math.min(count, settings.spriteCols));
       const rows = Math.ceil(count / cols);
       const cell = Math.min(512, Math.max(256, Math.floor(settings.resolution / 2)));
@@ -978,19 +1244,18 @@ export class OrbitCelEngine {
         framesMeta.push({ index: i, sourceFrame: Math.round(srcFrame * 10) / 10, x, y, w: cell, h: cell });
       }
 
-      const slug = this.state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'character';
+      const slug = this.state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'character';
       const clipLabel = this.state.timeline.mode === 'custom' ? 'custom' : this.state.timeline.clip;
-      const baseName = `orbitcel_${slug}_sprite_${clipLabel}_${count}f`;
-
-      this.downloadCanvasPng(sheet, `${baseName}.png`);
+      const baseName = `orbitcel_${slug}_${clipLabel}_${count}f`;
 
       const manifest = {
         app: 'ORBITCEL',
-        studioMode: 'animasi-studio-v4',
+        studioMode: 'animasi-studio-v5',
         character: this.state.characterName,
+        slug,
         clip: clipLabel,
-        yaw: Math.round(this.state.camera.yaw),
-        pitch: Math.round(this.state.camera.pitch),
+        yaw: Math.round(this.liveYawDeg),
+        pitch: Math.round(this.livePitchDeg),
         renderPass: this.state.renderPass,
         sheetWidth: sheet.width,
         sheetHeight: sheet.height,
@@ -998,20 +1263,44 @@ export class OrbitCelEngine {
         frameHeight: cell,
         columns: cols,
         rows,
+        frameCount: count,
         fps: settings.videoFps,
         frames: framesMeta,
       };
 
-      const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${baseName}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      const pngBlob = await new Promise<Blob>((resolve, reject) => {
+        sheet.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Gagal membuat PNG sprite sheet'))), 'image/png');
+      });
+
+      return {
+        pngBlob,
+        manifestJson: JSON.stringify(manifest, null, 2),
+        baseName,
+        manifest,
+      };
     } finally {
       this.isExporting = false;
+      this.renderDirty = true;
     }
+  }
+
+  public async exportSpriteSheet(settings: ExportSettings): Promise<void> {
+    const bundle = await this.buildSpriteSheetBundle(settings);
+
+    const pngUrl = URL.createObjectURL(bundle.pngBlob);
+    const a1 = document.createElement('a');
+    a1.href = pngUrl;
+    a1.download = `${bundle.baseName}.png`;
+    a1.click();
+    setTimeout(() => URL.revokeObjectURL(pngUrl), 2500);
+
+    const jsonBlob = new Blob([bundle.manifestJson], { type: 'application/json' });
+    const jsonUrl = URL.createObjectURL(jsonBlob);
+    const a2 = document.createElement('a');
+    a2.href = jsonUrl;
+    a2.download = `${bundle.baseName}.json`;
+    a2.click();
+    setTimeout(() => URL.revokeObjectURL(jsonUrl), 2500);
   }
 
   public async exportVideoWebM(
@@ -1043,7 +1332,7 @@ export class OrbitCelEngine {
     const chunks: Blob[] = [];
     const recorder = new MediaRecorder(stream, {
       mimeType,
-      videoBitsPerSecond: 6_000_000,
+      videoBitsPerSecond: fps >= 60 ? 10_000_000 : 6_000_000,
     });
 
     recorder.ondataavailable = (e) => {
@@ -1055,7 +1344,7 @@ export class OrbitCelEngine {
     });
 
     recorder.start();
-    const startYaw = this.state.camera.yaw;
+    const startYaw = this.liveYawDeg;
 
     try {
       for (let i = 0; i < durationFrames; i++) {
@@ -1070,7 +1359,7 @@ export class OrbitCelEngine {
           size,
           transparent: settings.transparentBg && this.state.backdrop === 'transparent',
           yaw: sampleYaw,
-          pitch: this.state.camera.pitch,
+          pitch: this.livePitchDeg,
           frame: sampleAnimFrame,
         });
 
@@ -1078,7 +1367,7 @@ export class OrbitCelEngine {
         ctx.drawImage(rendered, 0, 0, size, size);
 
         onProgress(Math.round(((i + 1) / durationFrames) * 100));
-        await new Promise((r) => setTimeout(r, Math.round(1000 / fps)));
+        await new Promise((r) => setTimeout(r, Math.max(8, Math.round(1000 / fps))));
       }
 
       recorder.stop();
@@ -1094,6 +1383,7 @@ export class OrbitCelEngine {
       setTimeout(() => URL.revokeObjectURL(url), 3000);
     } finally {
       this.isExporting = false;
+      this.renderDirty = true;
     }
   }
 
@@ -1109,6 +1399,7 @@ export class OrbitCelEngine {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     this.unbindEvents();
+    this.props3D.dispose();
     this.charTexture.dispose();
     this.actorCard.geometry.dispose();
     (this.actorCard.material as THREE.Material).dispose();

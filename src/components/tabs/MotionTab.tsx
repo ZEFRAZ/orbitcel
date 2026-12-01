@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { EXPRESSION_PRESETS, MOTION_CLIPS } from '../../data/presets';
 import {
   AnimationCadence,
@@ -9,6 +9,7 @@ import {
   StudioCostumeState,
   TimelineState,
 } from '../../types/workbench';
+import { VisualTileGrid, renderMotionThumb } from '../VisualPicker';
 
 interface MotionTabProps {
   timeline: TimelineState;
@@ -23,9 +24,9 @@ interface MotionTabProps {
 
 const SPEED_OPTIONS = [0.25, 0.5, 1, 1.5, 2];
 const CADENCE_OPTIONS: Array<{ fps: AnimationCadence; label: string }> = [
-  { fps: 12, label: '12 FPS (2D On-2s)' },
+  { fps: 60, label: '60 FPS (Wajib Halus)' },
   { fps: 24, label: '24 FPS (Anime)' },
-  { fps: 60, label: '60 FPS (Halus)' },
+  { fps: 12, label: '12 FPS (On-2s)' },
 ];
 
 export const MotionTab: React.FC<MotionTabProps> = ({
@@ -38,12 +39,21 @@ export const MotionTab: React.FC<MotionTabProps> = ({
   onExpressionPreset,
   onStudioChange,
 }) => {
+  const motionOptions = useMemo(
+    () =>
+      MOTION_CLIPS.map((c) => ({
+        id: c.id,
+        label: c.label.replace(' (Idle)', ''),
+      })),
+    []
+  );
+
   return (
     <>
       <div className="section-block">
         <div className="section-heading">
           <span>Sumber Animasi</span>
-          <span className="tabular">{timeline.mode === 'preset' ? 'PRESET' : 'KUSTOM'}</span>
+          <span className="tabular">{timeline.mode === 'preset' ? 'PRESET 60FPS' : 'KEYFRAME'}</span>
         </div>
         <div className="control-grid-2">
           <button
@@ -64,40 +74,17 @@ export const MotionTab: React.FC<MotionTabProps> = ({
       </div>
 
       <div className="section-block">
-        <div className="section-heading">Gerakan</div>
-        <select
-          className="studio-select"
-          value={timeline.clip}
-          onChange={(e) => {
-            const clipId = e.target.value as MotionClipId;
-            onTimelineChange({ mode: 'preset', clip: clipId, currentFrame: 0 });
-          }}
-        >
-          {(['Dasar', 'Aktivitas', 'Aksi'] as const).map((cat) => (
-            <optgroup key={cat} label={cat}>
-              {MOTION_CLIPS.filter((c) => c.category === cat).map((clip) => (
-                <option key={clip.id} value={clip.id}>
-                  {clip.label} ({clip.totalFrames} frame)
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-
-        <div className="chip-wrap" style={{ marginTop: 2 }}>
-          {MOTION_CLIPS.map((clip) => (
-            <button
-              key={clip.id}
-              type="button"
-              className={`choice-chip ${
-                timeline.mode === 'preset' && timeline.clip === clip.id ? 'active' : ''
-              }`}
-              onClick={() => onTimelineChange({ mode: 'preset', clip: clip.id, currentFrame: 0 })}
-            >
-              {clip.label.replace(' (Idle)', '')}
-            </button>
-          ))}
+        <div className="section-heading">
+          <span>Pilih Gerakan Visual (12 Klip)</span>
+          <span className="tabular">{timeline.cadence} FPS</span>
         </div>
+        <VisualTileGrid
+          options={motionOptions}
+          value={timeline.clip}
+          columns={3}
+          renderThumb={(id: MotionClipId) => renderMotionThumb(id)}
+          onChange={(clip) => onTimelineChange({ mode: 'preset', clip, currentFrame: 0, playing: true })}
+        />
       </div>
 
       <div className="control-grid-2">
@@ -133,7 +120,7 @@ export const MotionTab: React.FC<MotionTabProps> = ({
       </div>
 
       <div className="section-block">
-        <div className="section-heading">Irama Frame 2D (Cadence)</div>
+        <div className="section-heading">Irama Frame Animasi (Cadence)</div>
         <div className="control-grid-3">
           {CADENCE_OPTIONS.map((opt) => (
             <button

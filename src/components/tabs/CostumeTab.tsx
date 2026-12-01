@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Box, Upload } from 'lucide-react';
 import {
   BEARD_OPTIONS,
   BODY_SHAPE_OPTIONS,
@@ -42,8 +42,26 @@ import {
   StudioTorsoPattern,
   StyleState,
 } from '../../types/workbench';
+import {
+  VisualAccordion,
+  VisualTileGrid,
+  renderBeardThumb,
+  renderBodyShapeThumb,
+  renderBottomThumb,
+  renderCollarThumb,
+  renderEyewearThumb,
+  renderFabricPatternThumb,
+  renderFootwearThumb,
+  renderHairThumb,
+  renderHatThumb,
+  renderHeadShapeThumb,
+  renderMoustacheThumb,
+  renderPresetThumb,
+  renderPropThumb,
+  renderSleeveThumb,
+} from '../VisualPicker';
 
-type WardrobeFilter = 'all' | 'cast' | 'hair_hat' | 'face_hair' | 'outfit' | 'accessories';
+type WardrobeFilter = 'cast' | 'hair_hat' | 'face_hair' | 'outfit' | 'props_3d';
 
 interface CostumeTabProps {
   studio: StudioCostumeState;
@@ -57,75 +75,17 @@ interface CostumeTabProps {
   onStyleChange: (patch: Partial<StyleState>) => void;
 }
 
-function CycleSelect<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: Array<{ id: T; label: string }>;
-  onChange: (next: T) => void;
-}) {
-  const idx = Math.max(0, options.findIndex((o) => o.id === value));
-  const step = (delta: number) => {
-    const nextIdx = (idx + delta + options.length) % options.length;
-    onChange(options[nextIdx].id);
-  };
-
-  return (
-    <div className="section-block" style={{ gap: 5 }}>
-      <div className="section-heading">
-        <span>{label}</span>
-        <span className="tabular" style={{ fontSize: 10.5, color: 'var(--accent)' }}>
-          {idx + 1}/{options.length}
-        </span>
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <button
-          type="button"
-          className="btn btn-sm"
-          style={{ width: 28, padding: 0, flexShrink: 0 }}
-          onClick={() => step(-1)}
-          title={`Sebelumnya (${label})`}
-        >
-          <ChevronLeft size={14} />
-        </button>
-        <select
-          className="studio-select"
-          style={{ height: 32, fontSize: 12 }}
-          value={value}
-          onChange={(e) => onChange(e.target.value as T)}
-        >
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="btn btn-sm"
-          style={{ width: 28, padding: 0, flexShrink: 0 }}
-          onClick={() => step(1)}
-          title={`Berikutnya (${label})`}
-        >
-          <ChevronRight size={14} />
-        </button>
-      </div>
-    </div>
-  );
-}
-
 const FILTER_PILLS: Array<{ id: WardrobeFilter; label: string }> = [
-  { id: 'all', label: 'Semua' },
   { id: 'cast', label: 'Cast (20)' },
   { id: 'hair_hat', label: 'Rambut & Topi' },
   { id: 'face_hair', label: 'Kumis & Kacamata' },
-  { id: 'outfit', label: 'Baju, Kerah & Pola' },
-  { id: 'accessories', label: 'Aksesori & Prop' },
+  { id: 'outfit', label: 'Baju & Pola' },
+  { id: 'props_3d', label: 'Prop 3D & Aksesori' },
 ];
+
+function findLabel<T extends string>(options: Array<{ id: T; label: string }>, id: T): string {
+  return options.find((o) => o.id === id)?.label ?? id;
+}
 
 export const CostumeTab: React.FC<CostumeTabProps> = ({
   studio,
@@ -139,21 +99,42 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
   onStyleChange,
 }) => {
   const customPropInputRef = useRef<HTMLInputElement>(null);
-  const [filter, setFilter] = useState<WardrobeFilter>('all');
+  const customGlbInputRef = useRef<HTMLInputElement>(null);
+  const [filter, setFilter] = useState<WardrobeFilter>('hair_hat');
 
-  const show = (tab: WardrobeFilter) => filter === 'all' || filter === tab;
+  const presetOptions = useMemo(
+    () =>
+      (Object.keys(STUDIO_CAST_PRESETS) as StudioPresetId[]).map((id) => ({
+        id,
+        label: STUDIO_CAST_PRESETS[id].name,
+      })),
+    []
+  );
 
-  const handlePropUpload = (file: File) => {
+  const handlePropImageUpload = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         onPropCustomChange({
+          renderMode: '2d',
           customImageDataUrl: reader.result,
           customImageName: file.name,
         });
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handlePropGlbUpload = (file: File) => {
+    if (propCustom.customGlbUrl) {
+      URL.revokeObjectURL(propCustom.customGlbUrl);
+    }
+    const url = URL.createObjectURL(file);
+    onPropCustomChange({
+      renderMode: '3d',
+      customGlbUrl: url,
+      customGlbName: file.name,
+    });
   };
 
   const ToggleItem: React.FC<{ label: string; checked: boolean; onToggle: () => void }> = ({
@@ -183,14 +164,15 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
 
   return (
     <>
-      {/* Sub-Category Filter Pills */}
-      <div className="chip-wrap" style={{ paddingBottom: 4, borderBottom: '1px solid var(--border-subtle)' }}>
+      {/* Sub-Category Visual Navigation Tabs */}
+      <div className="visual-subnav" role="tablist" aria-label="Kategori Kostum Visual">
         {FILTER_PILLS.map((fp) => (
           <button
             key={fp.id}
             type="button"
-            className={`choice-chip ${filter === fp.id ? 'active' : ''}`}
-            style={{ fontSize: 11, padding: '4px 8px' }}
+            role="tab"
+            aria-selected={filter === fp.id}
+            className={`visual-subnav-btn ${filter === fp.id ? 'active' : ''}`}
             onClick={() => setFilter(fp.id)}
           >
             {fp.label}
@@ -198,115 +180,113 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
         ))}
       </div>
 
-      {/* 1. 20 STUDIO CAST PRESETS */}
-      {show('cast') && (
+      {/* 1. 20 VISUAL STUDIO CAST PRESETS */}
+      {filter === 'cast' && (
         <div className="section-block">
-          <div className="section-heading">Preset Cast Animasi Studio (20)</div>
-          <div className="chip-wrap">
-            {(Object.keys(STUDIO_CAST_PRESETS) as StudioPresetId[]).map((id) => {
-              const preset = STUDIO_CAST_PRESETS[id];
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={`choice-chip ${studio.presetId === id ? 'active' : ''}`}
-                  onClick={() => onSelectStudioPreset(id)}
-                  title={preset.subtitle}
-                >
-                  {preset.name}
-                </button>
-              );
-            })}
+          <div className="section-heading">
+            <span>Preset Cast Animasi Studio</span>
+            <span className="tabular">20 KARAKTER</span>
           </div>
+          <VisualTileGrid
+            options={presetOptions}
+            value={studio.presetId}
+            columns={3}
+            renderThumb={(id) => renderPresetThumb(STUDIO_CAST_PRESETS[id].spec)}
+            onChange={onSelectStudioPreset}
+          />
         </div>
       )}
 
-      {/* 2. HEAD SHAPE, 24 HAIR STYLES & 30 HATS (COMPLETELY SEPARATE!) */}
-      {show('hair_hat') && (
+      {/* 2. VISUAL HEAD SHAPE (9), HAIR 360° (24) & HATS (30) */}
+      {filter === 'hair_hat' && (
         <>
-          <div className="joint-group">
-            <div className="joint-group-title">
-              <span>Kepala, Rambut (24) & Topi (30) Terpisah</span>
-            </div>
-
-            <CycleSelect
-              label="Bentuk Kepala (9)"
-              value={studio.headShape}
-              options={HEAD_SHAPE_OPTIONS}
-              onChange={(headShape: StudioHeadShape) => onStudioChange({ headShape })}
-            />
-
-            <CycleSelect
-              label="Model Rambut 360° (Terpisah)"
-              value={studio.hairStyle}
-              options={HAIR_STYLE_OPTIONS}
-              onChange={(hairStyle: StudioHairStyle) => onStudioChange({ hairStyle })}
-            />
-
-            <CycleSelect
-              label="Topi / Penutup Kepala (Terpisah)"
-              value={studio.hat}
-              options={HAT_OPTIONS}
-              onChange={(hat: StudioHatKind) => onStudioChange({ hat })}
-            />
-
-            <div className="color-chip-row">
-              <label className="color-chip">
-                <input
-                  type="color"
-                  value={studio.hairColor}
-                  onChange={(e) => onStudioChange({ hairColor: e.target.value })}
-                />
-                <span>Rambut</span>
-              </label>
-              <label className="color-chip">
-                <input
-                  type="color"
-                  value={studio.hatColor}
-                  onChange={(e) => onStudioChange({ hatColor: e.target.value })}
-                />
-                <span>Topi</span>
-              </label>
-              <label className="color-chip">
-                <input
-                  type="color"
-                  value={studio.hatAccent}
-                  onChange={(e) => onStudioChange({ hatAccent: e.target.value })}
-                />
-                <span>Aksen Topi</span>
-              </label>
-              <label className="color-chip">
-                <input
-                  type="color"
-                  value={studio.skinColor}
-                  onChange={(e) => onStudioChange({ skinColor: e.target.value })}
-                />
-                <span>Kulit</span>
-              </label>
-            </div>
+          <div className="color-chip-row">
+            <label className="color-chip">
+              <input
+                type="color"
+                value={studio.hairColor}
+                onChange={(e) => onStudioChange({ hairColor: e.target.value })}
+              />
+              <span>Rambut</span>
+            </label>
+            <label className="color-chip">
+              <input
+                type="color"
+                value={studio.hatColor}
+                onChange={(e) => onStudioChange({ hatColor: e.target.value })}
+              />
+              <span>Topi</span>
+            </label>
+            <label className="color-chip">
+              <input
+                type="color"
+                value={studio.hatAccent}
+                onChange={(e) => onStudioChange({ hatAccent: e.target.value })}
+              />
+              <span>Aksen Topi</span>
+            </label>
+            <label className="color-chip">
+              <input
+                type="color"
+                value={studio.skinColor}
+                onChange={(e) => onStudioChange({ skinColor: e.target.value })}
+              />
+              <span>Kulit</span>
+            </label>
           </div>
+
+          <VisualAccordion
+            title="Model Rambut 360°"
+            count={HAIR_STYLE_OPTIONS.length}
+            activeLabel={findLabel(HAIR_STYLE_OPTIONS, studio.hairStyle)}
+            activeThumb={renderHairThumb(studio.hairStyle, studio.hairColor, studio.skinColor)}
+            defaultOpen
+          >
+            <VisualTileGrid
+              options={HAIR_STYLE_OPTIONS}
+              value={studio.hairStyle}
+              columns={4}
+              renderThumb={(id: StudioHairStyle) => renderHairThumb(id, studio.hairColor, studio.skinColor)}
+              onChange={(hairStyle) => onStudioChange({ hairStyle })}
+            />
+          </VisualAccordion>
+
+          <VisualAccordion
+            title="Topi / Penutup Kepala"
+            count={HAT_OPTIONS.length}
+            activeLabel={findLabel(HAT_OPTIONS, studio.hat)}
+            activeThumb={renderHatThumb(studio.hat, studio.hatColor, studio.hatAccent)}
+            defaultOpen
+          >
+            <VisualTileGrid
+              options={HAT_OPTIONS}
+              value={studio.hat}
+              columns={4}
+              renderThumb={(id: StudioHatKind) => renderHatThumb(id, studio.hatColor, studio.hatAccent)}
+              onChange={(hat) => onStudioChange({ hat })}
+            />
+          </VisualAccordion>
+
+          <VisualAccordion
+            title="Bentuk Kepala"
+            count={HEAD_SHAPE_OPTIONS.length}
+            activeLabel={findLabel(HEAD_SHAPE_OPTIONS, studio.headShape)}
+            activeThumb={renderHeadShapeThumb(studio.headShape, studio.skinColor)}
+          >
+            <VisualTileGrid
+              options={HEAD_SHAPE_OPTIONS}
+              value={studio.headShape}
+              columns={3}
+              renderThumb={(id: StudioHeadShape) => renderHeadShapeThumb(id, studio.skinColor)}
+              onChange={(headShape) => onStudioChange({ headShape })}
+            />
+          </VisualAccordion>
         </>
       )}
 
-      {/* 3. MOUSTACHE (10), BEARD (10) & EYEWEAR (7) */}
-      {show('face_hair') && (
-        <div className="joint-group">
-          <div className="joint-group-title">Kumis (10), Janggut (10) & Kacamata (7)</div>
-
-          <CycleSelect
-            label="Model Kumis (10)"
-            value={studio.moustache}
-            options={MOUSTACHE_OPTIONS}
-            onChange={(moustache: StudioMoustacheKind) => onStudioChange({ moustache })}
-          />
-
-          <CycleSelect
-            label="Model Janggut & Cambang (10)"
-            value={studio.beard}
-            options={BEARD_OPTIONS}
-            onChange={(beard: StudioBeardKind) => onStudioChange({ beard })}
-          />
-
+      {/* 3. VISUAL MOUSTACHE (10), BEARD (10) & EYEWEAR (7) */}
+      {filter === 'face_hair' && (
+        <>
           <div className="control-grid-2" style={{ alignItems: 'center' }}>
             <ToggleItem
               label="Ikut warna rambut"
@@ -325,71 +305,59 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
             </label>
           </div>
 
-          <CycleSelect
-            label="Kacamata / Monokel (7)"
-            value={studio.eyewear}
-            options={EYEWEAR_OPTIONS}
-            onChange={(eyewear: StudioEyewearKind) => onStudioChange({ eyewear })}
-          />
-        </div>
+          <VisualAccordion
+            title="Model Kumis"
+            count={MOUSTACHE_OPTIONS.length}
+            activeLabel={findLabel(MOUSTACHE_OPTIONS, studio.moustache)}
+            activeThumb={renderMoustacheThumb(studio.moustache, effectiveFacialCol)}
+            defaultOpen
+          >
+            <VisualTileGrid
+              options={MOUSTACHE_OPTIONS}
+              value={studio.moustache}
+              columns={4}
+              renderThumb={(id: StudioMoustacheKind) => renderMoustacheThumb(id, effectiveFacialCol)}
+              onChange={(moustache) => onStudioChange({ moustache })}
+            />
+          </VisualAccordion>
+
+          <VisualAccordion
+            title="Model Janggut & Cambang"
+            count={BEARD_OPTIONS.length}
+            activeLabel={findLabel(BEARD_OPTIONS, studio.beard)}
+            activeThumb={renderBeardThumb(studio.beard, effectiveFacialCol, studio.skinColor)}
+            defaultOpen
+          >
+            <VisualTileGrid
+              options={BEARD_OPTIONS}
+              value={studio.beard}
+              columns={4}
+              renderThumb={(id: StudioBeardKind) => renderBeardThumb(id, effectiveFacialCol, studio.skinColor)}
+              onChange={(beard) => onStudioChange({ beard })}
+            />
+          </VisualAccordion>
+
+          <VisualAccordion
+            title="Kacamata & Monokel"
+            count={EYEWEAR_OPTIONS.length}
+            activeLabel={findLabel(EYEWEAR_OPTIONS, studio.eyewear)}
+            activeThumb={renderEyewearThumb(studio.eyewear)}
+            defaultOpen
+          >
+            <VisualTileGrid
+              options={EYEWEAR_OPTIONS}
+              value={studio.eyewear}
+              columns={4}
+              renderThumb={(id: StudioEyewearKind) => renderEyewearThumb(id)}
+              onChange={(eyewear) => onStudioChange({ eyewear })}
+            />
+          </VisualAccordion>
+        </>
       )}
 
-      {/* 4. BODY SILHOUETTE (14), COLLAR/TIE (14), FABRIC PATTERNS (16 + 9), SLEEVES & FOOTWEAR */}
-      {show('outfit') && (
-        <div className="joint-group">
-          <div className="joint-group-title">Kostum Tubuh, Kerah/Dasi, Pola Kain & Sepatu</div>
-
-          <CycleSelect
-            label="Siluet Tubuh & Baju (14)"
-            value={studio.bodyShape}
-            options={BODY_SHAPE_OPTIONS}
-            onChange={(bodyShape: StudioBodyShape) => onStudioChange({ bodyShape })}
-          />
-
-          <CycleSelect
-            label="Kerah, Dasi & Cravat (14)"
-            value={studio.collarTie}
-            options={COLLAR_TIE_OPTIONS}
-            onChange={(collarTie: StudioCollarTieKind) => onStudioChange({ collarTie })}
-          />
-
-          <CycleSelect
-            label="Pola Kain Baju Atas (16)"
-            value={studio.torsoPattern}
-            options={TORSO_PATTERN_OPTIONS}
-            onChange={(torsoPattern: StudioTorsoPattern) => onStudioChange({ torsoPattern })}
-          />
-
-          <div className="control-grid-2">
-            <CycleSelect
-              label="Bawahan (6)"
-              value={studio.bottomKind}
-              options={BOTTOM_KIND_OPTIONS}
-              onChange={(bottomKind: StudioBottomKind) => onStudioChange({ bottomKind })}
-            />
-            <CycleSelect
-              label="Pola Kain Bawah (9)"
-              value={studio.bottomPattern}
-              options={BOTTOM_PATTERN_OPTIONS}
-              onChange={(bottomPattern: StudioBottomPattern) => onStudioChange({ bottomPattern })}
-            />
-          </div>
-
-          <div className="control-grid-2">
-            <CycleSelect
-              label="Model Lengan (5)"
-              value={studio.sleeveKind}
-              options={SLEEVE_OPTIONS}
-              onChange={(sleeveKind: StudioSleeveKind) => onStudioChange({ sleeveKind })}
-            />
-            <CycleSelect
-              label="Alas Kaki 360° (6)"
-              value={studio.footwearKind}
-              options={FOOTWEAR_OPTIONS}
-              onChange={(footwearKind: StudioFootwearKind) => onStudioChange({ footwearKind })}
-            />
-          </div>
-
+      {/* 4. VISUAL BODY SILHOUETTE (14), COLLARS (14), PATTERNS (16 + 9), BOTTOMS, SLEEVES, FOOTWEAR */}
+      {filter === 'outfit' && (
+        <>
           <div className="color-chip-row">
             <label className="color-chip">
               <input
@@ -424,130 +392,177 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               <span>Sepatu</span>
             </label>
           </div>
-        </div>
+
+          <VisualAccordion
+            title="Siluet Tubuh & Baju"
+            count={BODY_SHAPE_OPTIONS.length}
+            activeLabel={findLabel(BODY_SHAPE_OPTIONS, studio.bodyShape)}
+            activeThumb={renderBodyShapeThumb(studio.bodyShape, studio.topColor, studio.secondaryColor)}
+            defaultOpen
+          >
+            <VisualTileGrid
+              options={BODY_SHAPE_OPTIONS}
+              value={studio.bodyShape}
+              columns={4}
+              renderThumb={(id: StudioBodyShape) => renderBodyShapeThumb(id, studio.topColor, studio.secondaryColor)}
+              onChange={(bodyShape) => onStudioChange({ bodyShape })}
+            />
+          </VisualAccordion>
+
+          <VisualAccordion
+            title="Pola Kain Baju Atas"
+            count={TORSO_PATTERN_OPTIONS.length}
+            activeLabel={findLabel(TORSO_PATTERN_OPTIONS, studio.torsoPattern)}
+            activeThumb={renderFabricPatternThumb(studio.torsoPattern, studio.topColor, studio.secondaryColor)}
+            defaultOpen
+          >
+            <VisualTileGrid
+              options={TORSO_PATTERN_OPTIONS}
+              value={studio.torsoPattern}
+              columns={4}
+              renderThumb={(id: StudioTorsoPattern) => renderFabricPatternThumb(id, studio.topColor, studio.secondaryColor)}
+              onChange={(torsoPattern) => onStudioChange({ torsoPattern })}
+            />
+          </VisualAccordion>
+
+          <VisualAccordion
+            title="Kerah, Dasi & Cravat"
+            count={COLLAR_TIE_OPTIONS.length}
+            activeLabel={findLabel(COLLAR_TIE_OPTIONS, studio.collarTie)}
+            activeThumb={renderCollarThumb(studio.collarTie, studio.hatAccent)}
+          >
+            <VisualTileGrid
+              options={COLLAR_TIE_OPTIONS}
+              value={studio.collarTie}
+              columns={4}
+              renderThumb={(id: StudioCollarTieKind) => renderCollarThumb(id, studio.hatAccent)}
+              onChange={(collarTie) => onStudioChange({ collarTie })}
+            />
+          </VisualAccordion>
+
+          <VisualAccordion
+            title="Bawahan & Pola Kain Bawah"
+            count={BOTTOM_KIND_OPTIONS.length + BOTTOM_PATTERN_OPTIONS.length}
+            activeLabel={`${findLabel(BOTTOM_KIND_OPTIONS, studio.bottomKind)} · ${findLabel(BOTTOM_PATTERN_OPTIONS, studio.bottomPattern)}`}
+            activeThumb={renderBottomThumb(studio.bottomKind, studio.bottomColor)}
+          >
+            <div className="section-heading" style={{ marginBottom: 4 }}>Model Bawahan (6)</div>
+            <VisualTileGrid
+              options={BOTTOM_KIND_OPTIONS}
+              value={studio.bottomKind}
+              columns={3}
+              renderThumb={(id: StudioBottomKind) => renderBottomThumb(id, studio.bottomColor)}
+              onChange={(bottomKind) => onStudioChange({ bottomKind })}
+            />
+            <div className="section-heading" style={{ margin: '10px 0 4px' }}>Pola Kain Bawah (9)</div>
+            <VisualTileGrid
+              options={BOTTOM_PATTERN_OPTIONS}
+              value={studio.bottomPattern}
+              columns={3}
+              renderThumb={(id: StudioBottomPattern) => renderFabricPatternThumb(id, studio.bottomColor, studio.hatAccent)}
+              onChange={(bottomPattern) => onStudioChange({ bottomPattern })}
+            />
+          </VisualAccordion>
+
+          <VisualAccordion
+            title="Lengan & Alas Kaki 360°"
+            count={SLEEVE_OPTIONS.length + FOOTWEAR_OPTIONS.length}
+            activeLabel={`${findLabel(SLEEVE_OPTIONS, studio.sleeveKind)} · ${findLabel(FOOTWEAR_OPTIONS, studio.footwearKind)}`}
+            activeThumb={renderFootwearThumb(studio.footwearKind, studio.footwearColor, studio.skinColor)}
+          >
+            <div className="section-heading" style={{ marginBottom: 4 }}>Model Lengan (5)</div>
+            <VisualTileGrid
+              options={SLEEVE_OPTIONS}
+              value={studio.sleeveKind}
+              columns={3}
+              renderThumb={(id: StudioSleeveKind) => renderSleeveThumb(id, studio.topColor, studio.skinColor)}
+              onChange={(sleeveKind) => onStudioChange({ sleeveKind })}
+            />
+            <div className="section-heading" style={{ margin: '10px 0 4px' }}>Alas Kaki 360° (6)</div>
+            <VisualTileGrid
+              options={FOOTWEAR_OPTIONS}
+              value={studio.footwearKind}
+              columns={3}
+              renderThumb={(id: StudioFootwearKind) => renderFootwearThumb(id, studio.footwearColor, studio.skinColor)}
+              onChange={(footwearKind) => onStudioChange({ footwearKind })}
+            />
+          </VisualAccordion>
+        </>
       )}
 
-      {/* 5. 16 MODULAR ACCESSORIES + PROPORTIONS + 20 PROPS + STYLE */}
-      {show('accessories') && (
+      {/* 5. REAL 3D THREE.JS PROPS + GLB UPLOADER + 17 ACCESSORIES + PROPORTIONS + STYLE */}
+      {filter === 'props_3d' && (
         <>
           <div className="joint-group">
-            <div className="joint-group-title">Aksesori Kostum Modular (17 Toggle)</div>
-            <div className="control-grid-2">
-              <ToggleItem label="Rompi luar" checked={studio.vestOpen} onToggle={() => onStudioChange({ vestOpen: !studio.vestOpen })} />
-              <ToggleItem label="Kancing ganda" checked={studio.doubleBreasted} onToggle={() => onStudioChange({ doubleBreasted: !studio.doubleBreasted })} />
-              <ToggleItem label="Epaulet bahu" checked={studio.epaulets} onToggle={() => onStudioChange({ epaulets: !studio.epaulets })} />
-              <ToggleItem label="Saku dada" checked={studio.chestPocket} onToggle={() => onStudioChange({ chestPocket: !studio.chestPocket })} />
-              <ToggleItem label="Suspender Y-Back" checked={studio.suspenders} onToggle={() => onStudioChange({ suspenders: !studio.suspenders })} />
-              <ToggleItem label="Sabuk / Stagen" checked={studio.waistSash} onToggle={() => onStudioChange({ waistSash: !studio.waistSash })} />
-              <ToggleItem label="Sabuk tambang" checked={studio.ropeBelt} onToggle={() => onStudioChange({ ropeBelt: !studio.ropeBelt })} />
-              <ToggleItem label="Keris pinggang" checked={studio.kerisHilt} onToggle={() => onStudioChange({ kerisHilt: !studio.kerisHilt })} />
-              <ToggleItem label="Rantai jam saku" checked={studio.pocketWatch} onToggle={() => onStudioChange({ pocketWatch: !studio.pocketWatch })} />
-              <ToggleItem label="Selempang tenun" checked={studio.diagonalShawl} onToggle={() => onStudioChange({ diagonalShawl: !studio.diagonalShawl })} />
-              <ToggleItem label="Selendang bahu" checked={studio.shoulderShawl} onToggle={() => onStudioChange({ shoulderShawl: !studio.shoulderShawl })} />
-              <ToggleItem label="Syal leher merah" checked={studio.scarf} onToggle={() => onStudioChange({ scarf: !studio.scarf })} />
-              <ToggleItem label="Kerah bulu tebal" checked={studio.furCollar} onToggle={() => onStudioChange({ furCollar: !studio.furCollar })} />
-              <ToggleItem label="Celemek / Apron" checked={studio.apron} onToggle={() => onStudioChange({ apron: !studio.apron })} />
-              <ToggleItem label="Jubah punggung" checked={studio.cape} onToggle={() => onStudioChange({ cape: !studio.cape })} />
-              <ToggleItem label="Tas selempang" checked={studio.slingBag} onToggle={() => onStudioChange({ slingBag: !studio.slingBag })} />
-              <ToggleItem label="Sarung tangan" checked={studio.gloves} onToggle={() => onStudioChange({ gloves: !studio.gloves })} />
-            </div>
-
-            {(studio.cape || studio.gloves) && (
-              <div className="color-chip-row" style={{ marginTop: 4 }}>
-                {studio.cape && (
-                  <label className="color-chip">
-                    <input
-                      type="color"
-                      value={studio.capeColor}
-                      onChange={(e) => onStudioChange({ capeColor: e.target.value })}
-                    />
-                    <span>Jubah</span>
-                  </label>
-                )}
-                {studio.gloves && (
-                  <label className="color-chip">
-                    <input
-                      type="color"
-                      value={studio.gloveColor}
-                      onChange={(e) => onStudioChange({ gloveColor: e.target.value })}
-                    />
-                    <span>Sarung Tangan</span>
-                  </label>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* PROPORSI BEBAS MODULAR */}
-          <div className="joint-group">
             <div className="joint-group-title">
-              <span>Proporsi Bebas Karakter</span>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={() => onProportionsChange({ ...DEFAULT_PROPORTIONS })}
-              >
-                Reset 1.0×
-              </button>
-            </div>
-            <div className="chip-wrap" style={{ marginBottom: 4 }}>
-              {PROPORTION_PRESETS.map((pr) => (
-                <button
-                  key={pr.id}
-                  type="button"
-                  className="choice-chip"
-                  onClick={() => onProportionsChange({ ...pr.value })}
-                >
-                  {pr.label}
-                </button>
-              ))}
-            </div>
-            {([
-              { key: 'headScale', label: 'Ukuran Kepala', min: 0.75, max: 1.35 },
-              { key: 'neckLength', label: 'Panjang Leher', min: 0.6, max: 1.45 },
-              { key: 'shoulderWidth', label: 'Lebar Bahu', min: 0.75, max: 1.35 },
-              { key: 'torsoLength', label: 'Panjang Torso', min: 0.8, max: 1.3 },
-              { key: 'armLength', label: 'Panjang Lengan', min: 0.8, max: 1.3 },
-              { key: 'legLength', label: 'Panjang Kaki', min: 0.75, max: 1.35 },
-              { key: 'limbThickness', label: 'Ketebalan Lengan/Kaki', min: 0.75, max: 1.35 },
-            ] as const).map((item) => (
-              <div key={item.key} className="slider-row">
-                <div className="slider-meta">
-                  <span>{item.label}</span>
-                  <span className="tabular">{proportions[item.key].toFixed(2)}×</span>
-                </div>
-                <input
-                  type="range"
-                  className="studio-range"
-                  min={item.min}
-                  max={item.max}
-                  step={0.02}
-                  value={proportions[item.key]}
-                  onChange={(e) => onProportionsChange({ [item.key]: Number(e.target.value) })}
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* PROP (20) & UPLOAD PNG KUSTOM */}
-          <div className="joint-group">
-            <div className="joint-group-title">
-              <span>Prop Tangan (20) & PNG Kustom</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <Box size={13} />
+                Objek Pegangan 3D Three.js & GLB
+              </span>
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
                 onClick={() => onPropCustomChange({ ...DEFAULT_PROP_CUSTOM })}
               >
-                Reset Prop
+                Reset
               </button>
             </div>
-            <CycleSelect
-              label="Pilih Prop Tangan"
-              value={studio.prop}
-              options={PROP_OPTIONS}
-              onChange={(prop: PropId) => onStudioChange({ prop })}
-            />
 
+            <div className="control-grid-2">
+              <button
+                type="button"
+                className={`choice-chip ${propCustom.renderMode === '3d' ? 'active' : ''}`}
+                onClick={() => onPropCustomChange({ renderMode: '3d' })}
+              >
+                Objek 3D Three.js (Aktif)
+              </button>
+              <button
+                type="button"
+                className={`choice-chip ${propCustom.renderMode === '2d' ? 'active' : ''}`}
+                onClick={() => onPropCustomChange({ renderMode: '2d' })}
+              >
+                Vector 2D Klasik
+              </button>
+            </div>
+
+            <VisualAccordion
+              title="Pilih Objek 3D / Prop"
+              count={PROP_OPTIONS.length}
+              activeLabel={
+                propCustom.customGlbName
+                  ? `3D GLB: ${propCustom.customGlbName}`
+                  : findLabel(PROP_OPTIONS, studio.prop)
+              }
+              activeThumb={renderPropThumb(studio.prop)}
+              defaultOpen
+            >
+              <VisualTileGrid
+                options={PROP_OPTIONS}
+                value={studio.prop}
+                columns={4}
+                renderThumb={(id: PropId) => renderPropThumb(id)}
+                onChange={(prop) => {
+                  if (propCustom.customGlbUrl) {
+                    onPropCustomChange({ customGlbUrl: null, customGlbName: null });
+                  }
+                  onStudioChange({ prop });
+                }}
+              />
+            </VisualAccordion>
+
+            <input
+              ref={customGlbInputRef}
+              type="file"
+              accept=".glb,.gltf"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) {
+                  handlePropGlbUpload(f);
+                  e.target.value = '';
+                }
+              }}
+            />
             <input
               ref={customPropInputRef}
               type="file"
@@ -556,27 +571,48 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) {
-                  handlePropUpload(f);
+                  handlePropImageUpload(f);
                   e.target.value = '';
                 }
               }}
             />
+
             <div className="control-grid-2">
-              <button type="button" className="btn btn-sm" onClick={() => customPropInputRef.current?.click()}>
-                Unggah PNG Prop
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => customGlbInputRef.current?.click()}>
+                <Upload size={12} />
+                Impor Model .GLB 3D
               </button>
-              {propCustom.customImageDataUrl ? (
+              {propCustom.customGlbUrl ? (
                 <button
                   type="button"
                   className="btn btn-sm btn-danger"
-                  onClick={() => onPropCustomChange({ customImageDataUrl: null, customImageName: null })}
+                  onClick={() => onPropCustomChange({ customGlbUrl: null, customGlbName: null })}
                 >
-                  Hapus ({propCustom.customImageName?.slice(0, 10)})
+                  Hapus GLB
                 </button>
               ) : (
+                <button type="button" className="btn btn-sm" onClick={() => customPropInputRef.current?.click()}>
+                  Unggah PNG 2D
+                </button>
+              )}
+            </div>
+
+            {propCustom.customImageDataUrl && (
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={() => onPropCustomChange({ customImageDataUrl: null, customImageName: null })}
+              >
+                Hapus PNG Kustom ({propCustom.customImageName?.slice(0, 14)})
+              </button>
+            )}
+
+            <div className="control-grid-2">
+              <div>
+                <div className="field-label"><span>Socket Tempel</span></div>
                 <select
                   className="studio-select"
-                  style={{ height: 28, fontSize: 11.5 }}
+                  style={{ height: 30, fontSize: 11.5 }}
                   value={propCustom.attachSlot}
                   onChange={(e) => onPropCustomChange({ attachSlot: e.target.value as PropAttachSlot })}
                 >
@@ -586,20 +622,33 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
                   <option value="torso">Dada / Torso</option>
                   <option value="back">Punggung</option>
                 </select>
-              )}
+              </div>
+              <div>
+                <div className="field-label"><span>Urutan Layer</span></div>
+                <select
+                  className="studio-select"
+                  style={{ height: 30, fontSize: 11.5 }}
+                  value={propCustom.layerOrder}
+                  onChange={(e) => onPropCustomChange({ layerOrder: e.target.value as 'auto' | 'front' | 'back' })}
+                >
+                  <option value="auto">Otomatis 360° (Depth)</option>
+                  <option value="front">Selalu di Depan</option>
+                  <option value="back">Selalu di Belakang</option>
+                </select>
+              </div>
             </div>
 
             <div className="control-grid-2">
               <div className="slider-row">
                 <div className="slider-meta">
-                  <span>Skala Prop</span>
+                  <span>Skala 3D</span>
                   <span className="tabular">{propCustom.scale.toFixed(2)}×</span>
                 </div>
                 <input
                   type="range"
                   className="studio-range"
-                  min={0.4}
-                  max={2.2}
+                  min={0.35}
+                  max={2.4}
                   step={0.05}
                   value={propCustom.scale}
                   onChange={(e) => onPropCustomChange({ scale: Number(e.target.value) })}
@@ -607,7 +656,55 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               </div>
               <div className="slider-row">
                 <div className="slider-meta">
-                  <span>Putar Prop</span>
+                  <span>Kedalaman Z</span>
+                  <span className="tabular">{Math.round(propCustom.offsetZ)}px</span>
+                </div>
+                <input
+                  type="range"
+                  className="studio-range"
+                  min={-120}
+                  max={120}
+                  step={4}
+                  value={propCustom.offsetZ}
+                  onChange={(e) => onPropCustomChange({ offsetZ: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+
+            <div className="control-grid-3">
+              <div className="slider-row">
+                <div className="slider-meta">
+                  <span>Rot X</span>
+                  <span className="tabular">{Math.round(propCustom.rotXDeg)}°</span>
+                </div>
+                <input
+                  type="range"
+                  className="studio-range"
+                  min={-180}
+                  max={180}
+                  step={5}
+                  value={propCustom.rotXDeg}
+                  onChange={(e) => onPropCustomChange({ rotXDeg: Number(e.target.value) })}
+                />
+              </div>
+              <div className="slider-row">
+                <div className="slider-meta">
+                  <span>Rot Y</span>
+                  <span className="tabular">{Math.round(propCustom.rotYDeg)}°</span>
+                </div>
+                <input
+                  type="range"
+                  className="studio-range"
+                  min={-180}
+                  max={180}
+                  step={5}
+                  value={propCustom.rotYDeg}
+                  onChange={(e) => onPropCustomChange({ rotYDeg: Number(e.target.value) })}
+                />
+              </div>
+              <div className="slider-row">
+                <div className="slider-meta">
+                  <span>Rot Z</span>
                   <span className="tabular">{Math.round(propCustom.rotationDeg)}°</span>
                 </div>
                 <input
@@ -656,8 +753,102 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
             </div>
           </div>
 
-          <div className="section-block">
-            <div className="section-heading">Gaya Tinta & Cahaya Scene 3D</div>
+          <VisualAccordion title="Aksesori Kostum Modular" count={17} activeLabel="Rompi, Jubah, Keris, Tas, dll.">
+            <div className="control-grid-2">
+              <ToggleItem label="Rompi luar" checked={studio.vestOpen} onToggle={() => onStudioChange({ vestOpen: !studio.vestOpen })} />
+              <ToggleItem label="Kancing ganda" checked={studio.doubleBreasted} onToggle={() => onStudioChange({ doubleBreasted: !studio.doubleBreasted })} />
+              <ToggleItem label="Epaulet bahu" checked={studio.epaulets} onToggle={() => onStudioChange({ epaulets: !studio.epaulets })} />
+              <ToggleItem label="Saku dada" checked={studio.chestPocket} onToggle={() => onStudioChange({ chestPocket: !studio.chestPocket })} />
+              <ToggleItem label="Suspender" checked={studio.suspenders} onToggle={() => onStudioChange({ suspenders: !studio.suspenders })} />
+              <ToggleItem label="Sabuk / Stagen" checked={studio.waistSash} onToggle={() => onStudioChange({ waistSash: !studio.waistSash })} />
+              <ToggleItem label="Sabuk tambang" checked={studio.ropeBelt} onToggle={() => onStudioChange({ ropeBelt: !studio.ropeBelt })} />
+              <ToggleItem label="Keris pinggang" checked={studio.kerisHilt} onToggle={() => onStudioChange({ kerisHilt: !studio.kerisHilt })} />
+              <ToggleItem label="Jam saku" checked={studio.pocketWatch} onToggle={() => onStudioChange({ pocketWatch: !studio.pocketWatch })} />
+              <ToggleItem label="Selempang tenun" checked={studio.diagonalShawl} onToggle={() => onStudioChange({ diagonalShawl: !studio.diagonalShawl })} />
+              <ToggleItem label="Selendang bahu" checked={studio.shoulderShawl} onToggle={() => onStudioChange({ shoulderShawl: !studio.shoulderShawl })} />
+              <ToggleItem label="Syal merah" checked={studio.scarf} onToggle={() => onStudioChange({ scarf: !studio.scarf })} />
+              <ToggleItem label="Kerah bulu" checked={studio.furCollar} onToggle={() => onStudioChange({ furCollar: !studio.furCollar })} />
+              <ToggleItem label="Celemek" checked={studio.apron} onToggle={() => onStudioChange({ apron: !studio.apron })} />
+              <ToggleItem label="Jubah punggung" checked={studio.cape} onToggle={() => onStudioChange({ cape: !studio.cape })} />
+              <ToggleItem label="Tas selempang" checked={studio.slingBag} onToggle={() => onStudioChange({ slingBag: !studio.slingBag })} />
+              <ToggleItem label="Sarung tangan" checked={studio.gloves} onToggle={() => onStudioChange({ gloves: !studio.gloves })} />
+            </div>
+            {(studio.cape || studio.gloves) && (
+              <div className="color-chip-row" style={{ marginTop: 8 }}>
+                {studio.cape && (
+                  <label className="color-chip">
+                    <input
+                      type="color"
+                      value={studio.capeColor}
+                      onChange={(e) => onStudioChange({ capeColor: e.target.value })}
+                    />
+                    <span>Jubah</span>
+                  </label>
+                )}
+                {studio.gloves && (
+                  <label className="color-chip">
+                    <input
+                      type="color"
+                      value={studio.gloveColor}
+                      onChange={(e) => onStudioChange({ gloveColor: e.target.value })}
+                    />
+                    <span>Sarung Tangan</span>
+                  </label>
+                )}
+              </div>
+            )}
+          </VisualAccordion>
+
+          <VisualAccordion title="Proporsi Tubuh Bebas" count={7} activeLabel="Kepala, Leher, Bahu, Kaki">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <div className="chip-wrap">
+                {PROPORTION_PRESETS.map((pr) => (
+                  <button
+                    key={pr.id}
+                    type="button"
+                    className="choice-chip"
+                    onClick={() => onProportionsChange({ ...pr.value })}
+                  >
+                    {pr.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => onProportionsChange({ ...DEFAULT_PROPORTIONS })}
+              >
+                Reset
+              </button>
+            </div>
+            {([
+              { key: 'headScale', label: 'Ukuran Kepala', min: 0.75, max: 1.35 },
+              { key: 'neckLength', label: 'Panjang Leher', min: 0.6, max: 1.45 },
+              { key: 'shoulderWidth', label: 'Lebar Bahu', min: 0.75, max: 1.35 },
+              { key: 'torsoLength', label: 'Panjang Torso', min: 0.8, max: 1.3 },
+              { key: 'armLength', label: 'Panjang Lengan', min: 0.8, max: 1.3 },
+              { key: 'legLength', label: 'Panjang Kaki', min: 0.75, max: 1.35 },
+              { key: 'limbThickness', label: 'Ketebalan Lengan/Kaki', min: 0.75, max: 1.35 },
+            ] as const).map((item) => (
+              <div key={item.key} className="slider-row">
+                <div className="slider-meta">
+                  <span>{item.label}</span>
+                  <span className="tabular">{proportions[item.key].toFixed(2)}×</span>
+                </div>
+                <input
+                  type="range"
+                  className="studio-range"
+                  min={item.min}
+                  max={item.max}
+                  step={0.02}
+                  value={proportions[item.key]}
+                  onChange={(e) => onProportionsChange({ [item.key]: Number(e.target.value) })}
+                />
+              </div>
+            ))}
+          </VisualAccordion>
+
+          <VisualAccordion title="Gaya Tinta & Cahaya Scene 3D" activeLabel={`Outline ${style.outlineThickness.toFixed(1)}× · Cahaya ${Math.round(style.sceneLightAngleDeg)}°`}>
             <div className="slider-row">
               <div className="slider-meta">
                 <span>Ketebalan Tinta Outline</span>
@@ -674,7 +865,7 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               />
             </div>
 
-            <div className="slider-row">
+            <div className="slider-row" style={{ marginTop: 6 }}>
               <div className="slider-meta">
                 <span>Kontras Cel Shading</span>
                 <span className="tabular">{Math.round(style.celContrast * 100)}%</span>
@@ -690,9 +881,9 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               />
             </div>
 
-            <div className="slider-row">
+            <div className="slider-row" style={{ marginTop: 6 }}>
               <div className="slider-meta">
-                <span>Arah Cahaya 2D (Ikuti Scene 3D)</span>
+                <span>Arah Cahaya (2D & Prop 3D)</span>
                 <span className="tabular">{Math.round(style.sceneLightAngleDeg)}°</span>
               </div>
               <input
@@ -706,7 +897,7 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               />
             </div>
 
-            <div className="control-grid-2">
+            <div className="control-grid-2" style={{ marginTop: 8 }}>
               <ToggleItem
                 label="Bayangan lantai"
                 checked={style.showFloorShadow}
@@ -718,7 +909,7 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
                 onToggle={() => onStyleChange({ showGridLines: !style.showGridLines })}
               />
             </div>
-          </div>
+          </VisualAccordion>
         </>
       )}
     </>

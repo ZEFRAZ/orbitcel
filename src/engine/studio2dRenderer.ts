@@ -21,6 +21,7 @@ import {
   Pen2D,
   blobPts,
   clamp,
+  lerp,
   mul,
   rad,
   shade,
@@ -68,32 +69,37 @@ export interface StudioRenderParams {
   handGestures?: { left: HandGestureId; right: HandGestureId };
   propCustom?: PropCustomizationState;
   customPropImage?: CanvasImageSource | null;
+  skipProp2D?: boolean;
 }
 
-/** 9 Exact Head Superellipses matching & expanding the locked `ANIMASI_2d_3d` head DNA! */
+/** 9 Exact Head Superellipses with refined organic side-profile sculpting! */
 function getStudioHeadBlob(shape: StudioHeadShape, seed: number, baseA: number, facingX: number): BlobParams {
   const s = seed % 2 === 0 ? 1 : -1;
-  const asymShift = facingX * 0.055;
+  const absF = Math.abs(facingX);
+  const profK = clamp((absF - 0.35) / 0.65, 0, 1);
+  // In side profile, slightly slim width & soften lower jaw superellipse exponent so profile looks charming & organic!
+  const profSlim = 1 - profK * 0.065;
+  const asymShift = facingX * 0.075;
   switch (shape) {
     case 'round_dumpling':
-      return { a: baseA * 1.07, b: baseA * 0.97, nTop: 2.02, nBot: 2.52, egg: 0.14, asym: asymShift, rot: rad(s * -2.2), noise: 0.006, seed };
+      return { a: baseA * 1.07 * profSlim, b: baseA * 0.97, nTop: 2.02, nBot: lerp(2.52, 2.22, profK), egg: 0.14 * (1 - profK * 0.35), asym: asymShift, rot: rad(s * -2.2), noise: 0.005, seed };
     case 'square_jaw':
-      return { a: baseA * 1.02, b: baseA * 0.99, nTop: 2.24, nBot: 3.18, egg: 0.16, asym: asymShift, rot: rad(s * 1.5), noise: 0.006, seed };
+      return { a: baseA * 1.02 * profSlim, b: baseA * 0.99, nTop: 2.18, nBot: lerp(3.05, 2.38, profK), egg: 0.15 * (1 - profK * 0.45), asym: asymShift, rot: rad(s * 1.5), noise: 0.005, seed };
     case 'tall_oval':
-      return { a: baseA * 0.87, b: baseA * 1.09, nTop: 1.92, nBot: 2.28, egg: -0.10, asym: asymShift, rot: rad(s * 2.0), noise: 0.006, seed };
+      return { a: baseA * 0.89 * profSlim, b: baseA * 1.08, nTop: 1.94, nBot: 2.24, egg: -0.08 * (1 - profK * 0.4), asym: asymShift, rot: rad(s * 2.0), noise: 0.005, seed };
     case 'soft_pear':
-      return { a: baseA * 1.02, b: baseA * 0.98, nTop: 1.76, nBot: 2.62, egg: 0.19, asym: asymShift, rot: rad(s * 2.2), noise: 0.006, seed };
+      return { a: baseA * 1.02 * profSlim, b: baseA * 0.98, nTop: 1.82, nBot: lerp(2.55, 2.24, profK), egg: 0.17 * (1 - profK * 0.4), asym: asymShift, rot: rad(s * 2.2), noise: 0.005, seed };
     case 'kid_round':
-      return { a: baseA * 1.09, b: baseA * 0.99, nTop: 1.98, nBot: 2.28, egg: 0.08, asym: asymShift, rot: rad(s * -2.5), noise: 0.006, seed };
+      return { a: baseA * 1.09 * profSlim, b: baseA * 0.99, nTop: 1.98, nBot: 2.24, egg: 0.08, asym: asymShift, rot: rad(s * -2.5), noise: 0.005, seed };
     case 'elder_angular':
-      return { a: baseA * 0.95, b: baseA * 0.97, nTop: 1.96, nBot: 2.55, egg: -0.13, asym: asymShift, rot: rad(s * 2.4), noise: 0.007, seed };
+      return { a: baseA * 0.95 * profSlim, b: baseA * 0.97, nTop: 1.96, nBot: lerp(2.52, 2.28, profK), egg: -0.11 * (1 - profK * 0.35), asym: asymShift, rot: rad(s * 2.4), noise: 0.006, seed };
     case 'chibi_wide':
-      return { a: baseA * 1.16, b: baseA * 0.92, nTop: 2.15, nBot: 2.38, egg: 0.12, asym: asymShift, rot: rad(s * -1.8), noise: 0.005, seed };
+      return { a: baseA * 1.15 * profSlim, b: baseA * 0.92, nTop: 2.12, nBot: 2.34, egg: 0.11, asym: asymShift, rot: rad(s * -1.8), noise: 0.005, seed };
     case 'heart_slim':
-      return { a: baseA * 0.94, b: baseA * 1.02, nTop: 2.12, nBot: 2.05, egg: -0.16, asym: asymShift, rot: rad(s * 1.6), noise: 0.005, seed };
+      return { a: baseA * 0.94 * profSlim, b: baseA * 1.02, nTop: 2.12, nBot: 2.04, egg: -0.14 * (1 - profK * 0.35), asym: asymShift, rot: rad(s * 1.6), noise: 0.005, seed };
     case 'bean':
     default:
-      return { a: baseA, b: baseA * 0.97, nTop: 1.84, nBot: 2.48, egg: 0.11, asym: asymShift, rot: rad(s * -2.2), noise: 0.007, seed };
+      return { a: baseA * profSlim, b: baseA * 0.97, nTop: 1.88, nBot: lerp(2.44, 2.20, profK), egg: 0.10 * (1 - profK * 0.4), asym: asymShift, rot: rad(s * -2.2), noise: 0.006, seed };
   }
 }
 
@@ -124,6 +130,7 @@ export function renderStudioCharacter2D(params: StudioRenderParams): void {
     handGestures = { left: 'relaxed', right: 'relaxed' },
     propCustom,
     customPropImage,
+    skipProp2D = false,
   } = params;
 
   const p = new Pen2D(ctx, {
@@ -278,9 +285,9 @@ export function renderStudioCharacter2D(params: StudioRenderParams): void {
     },
   });
 
-  // Props + Ricks Clips Wrapped Grip Clasp
+  // Props + Ricks Clips Wrapped Grip Clasp (skipped when Real 3D Three.js Prop handles rendering!)
   const hasCustomImg = Boolean(propCustom?.customImageDataUrl && customPropImage);
-  if (activeProp !== 'none' || hasCustomImg) {
+  if (!skipProp2D && (activeProp !== 'none' || hasCustomImg)) {
     const propType: Exclude<PropId, 'auto' | 'none'> = activeProp === 'none' ? 'bambu_runcing' : activeProp;
     const basePropZ = bodyFrontCos * 72 + (propType === 'laptop' ? 18 : 24);
     const propFrontZ =

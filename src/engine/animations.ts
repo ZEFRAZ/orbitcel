@@ -38,12 +38,18 @@ export function lerpPose(a: JointPose, b: JointPose, t: number): JointPose {
     head: lerpVec3(a.head, b.head, t),
     leftShoulder: lerpVec3(a.leftShoulder, b.leftShoulder, t),
     leftElbow: lerp(a.leftElbow, b.leftElbow, t),
+    leftElbowRoll: lerp(a.leftElbowRoll ?? 0, b.leftElbowRoll ?? 0, t),
+    leftWrist: lerp(a.leftWrist ?? 0, b.leftWrist ?? 0, t),
     rightShoulder: lerpVec3(a.rightShoulder, b.rightShoulder, t),
     rightElbow: lerp(a.rightElbow, b.rightElbow, t),
+    rightElbowRoll: lerp(a.rightElbowRoll ?? 0, b.rightElbowRoll ?? 0, t),
+    rightWrist: lerp(a.rightWrist ?? 0, b.rightWrist ?? 0, t),
     leftHip: lerpVec3(a.leftHip, b.leftHip, t),
     leftKnee: lerp(a.leftKnee, b.leftKnee, t),
+    leftAnkle: lerp(a.leftAnkle ?? 0, b.leftAnkle ?? 0, t),
     rightHip: lerpVec3(a.rightHip, b.rightHip, t),
     rightKnee: lerp(a.rightKnee, b.rightKnee, t),
+    rightAnkle: lerp(a.rightAnkle ?? 0, b.rightAnkle ?? 0, t),
   };
 }
 
@@ -59,29 +65,69 @@ export function addPose(base: JointPose, delta: JointPose): JointPose {
       z: base.leftShoulder.z + delta.leftShoulder.z,
     },
     leftElbow: THREE.MathUtils.clamp(base.leftElbow + delta.leftElbow, 0, 150),
+    leftElbowRoll: THREE.MathUtils.clamp((base.leftElbowRoll ?? 0) + (delta.leftElbowRoll ?? 0), -90, 90),
+    leftWrist: THREE.MathUtils.clamp((base.leftWrist ?? 0) + (delta.leftWrist ?? 0), -65, 65),
     rightShoulder: {
       x: base.rightShoulder.x + delta.rightShoulder.x,
       y: base.rightShoulder.y + delta.rightShoulder.y,
       z: base.rightShoulder.z + delta.rightShoulder.z,
     },
     rightElbow: THREE.MathUtils.clamp(base.rightElbow + delta.rightElbow, 0, 150),
+    rightElbowRoll: THREE.MathUtils.clamp((base.rightElbowRoll ?? 0) + (delta.rightElbowRoll ?? 0), -90, 90),
+    rightWrist: THREE.MathUtils.clamp((base.rightWrist ?? 0) + (delta.rightWrist ?? 0), -65, 65),
     leftHip: {
       x: base.leftHip.x + delta.leftHip.x,
       y: base.leftHip.y + delta.leftHip.y,
       z: base.leftHip.z + delta.leftHip.z,
     },
     leftKnee: THREE.MathUtils.clamp(base.leftKnee + delta.leftKnee, 0, 145),
+    leftAnkle: THREE.MathUtils.clamp((base.leftAnkle ?? 0) + (delta.leftAnkle ?? 0), -45, 45),
     rightHip: {
       x: base.rightHip.x + delta.rightHip.x,
       y: base.rightHip.y + delta.rightHip.y,
       z: base.rightHip.z + delta.rightHip.z,
     },
     rightKnee: THREE.MathUtils.clamp(base.rightKnee + delta.rightKnee, 0, 145),
+    rightAnkle: THREE.MathUtils.clamp((base.rightAnkle ?? 0) + (delta.rightAnkle ?? 0), -45, 45),
   };
 }
 
 /**
- * Evaluates one of the 12 handcrafted procedural 2D-style animation clips at phase t in [0, 1).
+ * Biomechanically accurate forward stride helper (Richard Williams Walk/Run standard!).
+ * Convention in rig25d.ts:
+ * - hipX < 0 => thigh swings FORWARD (+Z)
+ * - hipX > 0 => thigh pushes BACKWARD (-Z)
+ * - knee > 0 => shin bends BACKWARD (-Z)
+ *
+ * Therefore:
+ * - During SWING-FORWARD (hipX moving + -> -, i.e., cos(ang) > 0): knee MUST bend HIGH to clear the floor!
+ * - During STANCE PUSH-OFF (hipX moving - -> +, i.e., cos(ang) < 0): leg stays STRAIGHT/planted, with a tiny soft squash right after contact!
+ */
+function sampleForwardLegStride(
+  phase01: number,
+  strideDeg: number,
+  swingKneePeak: number,
+  contactSquashKnee: number,
+  forwardBiasDeg: number
+): { hipX: number; knee: number; ankle: number } {
+  const ang = phase01 * TAU;
+  // Hip sweeps smoothly: at ang=0 passing forward, ang=PI/2 front contact (-stride), ang=PI passing stance, ang=3PI/2 rear push-off (+stride)
+  const hipX = -Math.sin(ang) * strideDeg - forwardBiasDeg;
+
+  // High knee bend peaks slightly BEFORE vertical passing (ang ≈ -0.25 rad .. 0.35 rad) while leg travels FORWARD!
+  const swingLift = Math.pow(Math.max(0, Math.cos(ang + 0.18)), 1.35);
+  // Small impact cushioning knee bend right after front heel-strike (ang ≈ 1.85 rad)
+  const contactCushion = Math.pow(Math.max(0, Math.sin(ang - 0.35)), 4) * contactSquashKnee;
+  const knee = 5 + swingLift * swingKneePeak + contactCushion;
+
+  // Foot pitch: toe lifts slightly on front heel-strike (ang ≈ PI/2 -> negative pitch), drops/pushes off at rear (ang ≈ 3PI/2 -> positive pitch)
+  const ankle = -Math.sin(ang - 0.2) * 18 - swingLift * 10;
+
+  return { hipX, knee, ankle };
+}
+
+/**
+ * Evaluates all 12 handcrafted 60fps-fluid biomechanically accurate 2D animation clips at phase t in [0, 1).
  */
 export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
   const p = createZeroPose();
@@ -93,146 +139,174 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
 
   switch (clip) {
     case 'idle': {
-      p.rootY = s1 * 0.018;
-      p.hips.z = s1 * 1.6;
-      p.hips.y = Math.sin(ph * TAU) * 2.5;
-      p.torso.x = 2 + c1 * 2.2;
-      p.torso.z = -s1 * 1.4;
-      p.head.x = -2 + Math.sin(ph * TAU - 0.6) * 2.8;
-      p.head.y = Math.sin(ph * TAU) * 3.5;
-      p.head.z = Math.cos(ph * TAU) * 2.0;
+      // Natural breathing, subtle weight shift & overlapping head follow-through
+      const breath = Math.sin(ph * TAU);
+      const breathLag = Math.sin(ph * TAU - 0.55);
+      p.rootY = breath * 0.016;
+      p.hips.z = breath * 1.8;
+      p.hips.y = Math.sin(ph * TAU) * 3.0;
+      p.torso.x = 2.5 + Math.cos(ph * TAU) * 2.0;
+      p.torso.z = -breath * 1.5;
+      p.head.x = -2.0 + breathLag * 2.6;
+      p.head.y = Math.sin(ph * TAU - 0.3) * 3.5;
+      p.head.z = Math.cos(ph * TAU - 0.4) * 2.2;
 
-      p.leftShoulder = { x: 2 + s1 * 3, y: 0, z: 16 + c1 * 2.5 };
-      p.leftElbow = 12 + c1 * 3;
-      p.rightShoulder = { x: 2 - s1 * 3, y: 0, z: -16 - c1 * 2.5 };
-      p.rightElbow = 12 + c1 * 3;
+      p.leftShoulder = { x: 2 + breathLag * 3.5, y: 0, z: 14 + Math.cos(ph * TAU) * 2.5 };
+      p.leftElbow = 14 + Math.cos(ph * TAU - 0.4) * 4;
+      p.rightShoulder = { x: 2 - breathLag * 3.5, y: 0, z: -14 - Math.cos(ph * TAU) * 2.5 };
+      p.rightElbow = 14 + Math.cos(ph * TAU - 0.4) * 4;
 
-      p.leftHip = { x: -2, y: 4, z: 3 };
-      p.leftKnee = 4 - s1 * 2;
-      p.rightHip = { x: 2, y: -4, z: -3 };
-      p.rightKnee = 4 + s1 * 2;
+      p.leftHip = { x: -3, y: 4, z: 3 };
+      p.leftKnee = 5 - breath * 2;
+      p.rightHip = { x: 3, y: -4, z: -3 };
+      p.rightKnee = 5 + breath * 2;
       break;
     }
 
     case 'walk': {
-      // Crisp charming chibi walk cycle
-      const bounce = Math.abs(s1);
-      p.rootY = bounce * 0.068 - 0.02;
-      p.hips.y = s1 * 11;
-      p.hips.z = -c1 * 4.5;
-      p.torso.x = 6 + bounce * 2.5;
+      // 100% TRUE FORWARD WALK CYCLE (Contact -> Down -> Passing -> Up!)
+      const leftLeg = sampleForwardLegStride(ph, 33, 52, 12, 2);
+      const rightLeg = sampleForwardLegStride((ph + 0.5) % 1, 33, 52, 12, 2);
+
+      // Vertical bounce peaks at Passing/Up (ph ≈ 0.0, 0.5) and drops lowest at Down (ph ≈ 0.30, 0.80)
+      const verticalWave = Math.cos((ph - 0.05) * TAU * 2);
+      p.rootY = verticalWave * 0.042 - 0.012;
+
+      // Pelvis & Torso counter-rotation (pelvis advances with forward leg; chest counters with forward arm!)
+      p.hips.y = s1 * 10;
+      p.hips.z = -c1 * 3.8;
+      p.torso.x = 6 + Math.max(0, -verticalWave) * 2.5;
       p.torso.y = -s1 * 12;
-      p.torso.z = c1 * 3.2;
+      p.torso.z = c1 * 2.8;
 
-      p.head.x = -4 - bounce * 2.5;
-      p.head.y = s1 * 4;
-      p.head.z = -c1 * 3.2;
+      // Stabilized head with subtle overlapping drag
+      p.head.x = -4 - Math.cos((ph - 0.14) * TAU * 2) * 2.2;
+      p.head.y = s1 * 3.5;
+      p.head.z = -c1 * 2.2;
 
-      // Legs
-      p.leftHip = { x: -s1 * 34, y: 3, z: 3 };
-      p.leftKnee = Math.max(0, -c1) * 44 + 8;
-      p.rightHip = { x: s1 * 34, y: -3, z: -3 };
-      p.rightKnee = Math.max(0, c1) * 44 + 8;
+      // True forward-striding legs + heel/toe ankle articulation
+      p.leftHip = { x: leftLeg.hipX, y: 3, z: 2.5 };
+      p.leftKnee = leftLeg.knee;
+      p.leftAnkle = leftLeg.ankle;
 
-      // Arms swing opposite legs
-      p.leftShoulder = { x: s1 * 32, y: 0, z: 16 };
-      p.leftElbow = 16 + Math.max(0, -s1) * 22;
-      p.rightShoulder = { x: -s1 * 32, y: 0, z: -16 };
-      p.rightElbow = 16 + Math.max(0, s1) * 22;
+      p.rightHip = { x: rightLeg.hipX, y: -3, z: -2.5 };
+      p.rightKnee = rightLeg.knee;
+      p.rightAnkle = rightLeg.ankle;
+
+      // Opposite arm swing + realistic 20°-delayed forearm bend (more bend as arm swings forward!)
+      const armLagL = Math.sin(ph * TAU - 0.32);
+      const armLagR = -armLagL;
+      p.leftShoulder = { x: s1 * 30, y: 0, z: 14 };
+      p.leftElbow = 16 + Math.max(0, -armLagL) * 28;
+      p.rightShoulder = { x: -s1 * 30, y: 0, z: -14 };
+      p.rightElbow = 16 + Math.max(0, -armLagR) * 28;
       break;
     }
 
     case 'run': {
-      const bounce = Math.abs(s1);
-      p.rootY = bounce * 0.135 - 0.04;
-      p.hips.x = 8;
-      p.hips.y = s1 * 18;
-      p.hips.z = -c1 * 6;
-      p.torso.x = 17 + bounce * 4;
+      // 100% TRUE FORWARD ATHLETIC RUN CYCLE (Push-off -> Flight -> Front Strike -> Drive!)
+      const leftLeg = sampleForwardLegStride(ph, 54, 88, 22, 8);
+      const rightLeg = sampleForwardLegStride((ph + 0.5) % 1, 54, 88, 22, 8);
+
+      // Flight peaks right after push-off (ph ≈ 0.04, 0.54)
+      const flightWave = Math.cos((ph - 0.06) * TAU * 2);
+      p.rootY = flightWave * 0.095 + 0.02;
+
+      p.hips.x = 9;
+      p.hips.y = s1 * 16;
+      p.hips.z = -c1 * 5.0;
+      p.torso.x = 18 + Math.max(0, -flightWave) * 4;
       p.torso.y = -s1 * 20;
-      p.torso.z = c1 * 4.5;
+      p.torso.z = c1 * 4.2;
 
-      p.head.x = -14 - bounce * 3;
-      p.head.y = s1 * 6;
-      p.head.z = -c1 * 3.5;
+      p.head.x = -14 - Math.cos((ph - 0.16) * TAU * 2) * 3.0;
+      p.head.y = s1 * 5;
+      p.head.z = -c1 * 3.0;
 
-      p.leftHip = { x: -s1 * 56 - 6, y: 4, z: 4 };
-      p.leftKnee = Math.max(0, -c1) * 86 + 18;
-      p.rightHip = { x: s1 * 56 - 6, y: -4, z: -4 };
-      p.rightKnee = Math.max(0, c1) * 86 + 18;
+      p.leftHip = { x: leftLeg.hipX, y: 4, z: 3.5 };
+      p.leftKnee = leftLeg.knee;
+      p.leftAnkle = leftLeg.ankle * 1.25;
 
-      p.leftShoulder = { x: s1 * 58, y: 8, z: 20 };
-      p.leftElbow = 74 + Math.max(0, -s1) * 26;
-      p.rightShoulder = { x: -s1 * 58, y: -8, z: -20 };
-      p.rightElbow = 74 + Math.max(0, s1) * 26;
+      p.rightHip = { x: rightLeg.hipX, y: -4, z: -3.5 };
+      p.rightKnee = rightLeg.knee;
+      p.rightAnkle = rightLeg.ankle * 1.25;
+
+      // Energetic pumping bent arms with authentic overlap
+      const pumpL = Math.sin(ph * TAU - 0.25);
+      p.leftShoulder = { x: s1 * 56 - 6, y: 8, z: 18 };
+      p.leftElbow = 80 + Math.max(0, -pumpL) * 28;
+      p.rightShoulder = { x: -s1 * 56 - 6, y: -8, z: -18 };
+      p.rightElbow = 80 + Math.max(0, pumpL) * 28;
       break;
     }
 
     case 'jump': {
-      // 4-phase anticipation -> launch -> airtime -> landing bounce
+      // 4-phase anticipation -> explosive launch -> apex -> landing squash & recovery
       if (ph < 0.22) {
         const k = smoothstep(ph / 0.22);
-        p.rootY = lerp(0, -0.15, k);
-        p.torso.x = lerp(2, 18, k);
+        p.rootY = lerp(0, -0.16, k);
+        p.torso.x = lerp(2, 20, k);
         p.head.x = lerp(0, -10, k);
-        p.leftShoulder = { x: lerp(0, 38, k), y: 0, z: lerp(16, 26, k) };
-        p.rightShoulder = { x: lerp(0, 38, k), y: 0, z: lerp(-16, -26, k) };
-        p.leftElbow = lerp(12, 48, k);
-        p.rightElbow = lerp(12, 48, k);
-        p.leftHip = { x: lerp(0, -40, k), y: 4, z: 6 };
-        p.rightHip = { x: lerp(0, -40, k), y: -4, z: -6 };
-        p.leftKnee = lerp(4, 72, k);
-        p.rightKnee = lerp(4, 72, k);
+        p.leftShoulder = { x: lerp(0, 42, k), y: 0, z: lerp(14, 24, k) };
+        p.rightShoulder = { x: lerp(0, 42, k), y: 0, z: lerp(-14, -24, k) };
+        p.leftElbow = lerp(12, 52, k);
+        p.rightElbow = lerp(12, 52, k);
+        p.leftHip = { x: lerp(0, -42, k), y: 4, z: 6 };
+        p.rightHip = { x: lerp(0, -42, k), y: -4, z: -6 };
+        p.leftKnee = lerp(4, 76, k);
+        p.rightKnee = lerp(4, 76, k);
       } else if (ph < 0.72) {
         const airT = (ph - 0.22) / 0.5;
         const arc = Math.sin(airT * Math.PI);
         p.rootY = -0.05 + arc * 0.48;
-        p.torso.x = lerp(10, -8, arc);
+        p.torso.x = lerp(12, -8, arc);
         p.head.x = lerp(-6, -12, arc);
         p.head.z = Math.sin(airT * Math.PI) * 5;
         p.leftShoulder = { x: lerp(20, -135, arc), y: 10, z: lerp(22, 42, arc) };
         p.rightShoulder = { x: lerp(20, -135, arc), y: -10, z: lerp(-22, -42, arc) };
         p.leftElbow = lerp(35, 18, arc);
         p.rightElbow = lerp(35, 18, arc);
-        p.leftHip = { x: lerp(-18, -54, arc), y: 6, z: 10 };
+        p.leftHip = { x: lerp(-18, -56, arc), y: 6, z: 10 };
         p.rightHip = { x: lerp(-18, -32, arc), y: -6, z: -10 };
         p.leftKnee = lerp(24, 96, arc);
         p.rightKnee = lerp(24, 68, arc);
+        p.leftAnkle = arc * 22;
+        p.rightAnkle = arc * 22;
       } else {
         const landT = (ph - 0.72) / 0.28;
         const squash = Math.sin(landT * Math.PI);
-        p.rootY = -squash * 0.13;
-        p.torso.x = 2 + squash * 14;
+        p.rootY = -squash * 0.14;
+        p.torso.x = 2 + squash * 15;
         p.head.x = -2 - squash * 6;
-        p.leftShoulder = { x: squash * 22, y: 0, z: 16 + squash * 18 };
-        p.rightShoulder = { x: squash * 22, y: 0, z: -16 - squash * 18 };
-        p.leftElbow = 12 + squash * 34;
-        p.rightElbow = 12 + squash * 34;
-        p.leftHip = { x: -squash * 32, y: 4, z: 4 };
-        p.rightHip = { x: -squash * 32, y: -4, z: -4 };
-        p.leftKnee = 4 + squash * 62;
-        p.rightKnee = 4 + squash * 62;
+        p.leftShoulder = { x: squash * 24, y: 0, z: 14 + squash * 18 };
+        p.rightShoulder = { x: squash * 24, y: 0, z: -14 - squash * 18 };
+        p.leftElbow = 12 + squash * 36;
+        p.rightElbow = 12 + squash * 36;
+        p.leftHip = { x: -squash * 34, y: 4, z: 4 };
+        p.rightHip = { x: -squash * 34, y: -4, z: -4 };
+        p.leftKnee = 4 + squash * 66;
+        p.rightKnee = 4 + squash * 66;
       }
       break;
     }
 
     case 'wave': {
       const waveOsc = Math.sin(ph * TAU * 3);
-      p.rootY = s1 * 0.022;
+      const waveLag = Math.sin(ph * TAU * 3 - 0.6);
+      p.rootY = s1 * 0.02;
       p.hips.z = 5 + s1 * 2;
       p.torso.z = -7 - s1 * 2;
       p.torso.y = -6;
-      p.head.z = 8 + waveOsc * 3;
+      p.head.z = 8 + waveLag * 3;
       p.head.y = 6;
       p.head.x = -3;
 
-      // Left arm rests cheerily near hip
       p.leftShoulder = { x: 4, y: 12, z: 38 };
       p.leftElbow = 76;
 
-      // Right arm raised high waving!
-      p.rightShoulder = { x: -24, y: -12, z: -136 + waveOsc * 16 };
-      p.rightElbow = 42 + waveOsc * 22;
+      p.rightShoulder = { x: -24, y: -12, z: -136 + waveOsc * 14 };
+      p.rightElbow = 42 + waveLag * 24;
+      p.rightWrist = waveLag * 26;
 
       p.leftHip = { x: -4, y: 6, z: 6 };
       p.leftKnee = 8;
@@ -242,20 +316,19 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
     }
 
     case 'hold-bottle': {
-      p.rootY = s1 * 0.018;
+      p.rootY = s1 * 0.016;
       p.hips.y = 6;
       p.torso.y = -6;
       p.torso.x = 3 + c1 * 2;
-      p.head.x = 4 + s1 * 3;
-      p.head.y = -8 + s1 * 4;
-      p.head.z = -5;
+      p.head.x = 4 + s1 * 2.5;
+      p.head.y = -8 + s1 * 3.5;
+      p.head.z = -4;
 
-      p.leftShoulder = { x: -12, y: 10, z: 22 };
+      p.leftShoulder = { x: -12, y: 10, z: 20 };
       p.leftElbow = 38;
 
-      // Right arm lifts bottle up toward chest/eye level gently
-      p.rightShoulder = { x: -58 + s1 * 8, y: 16, z: -18 };
-      p.rightElbow = 72 + c1 * 10;
+      p.rightShoulder = { x: -56 + s1 * 6, y: 16, z: -18 };
+      p.rightElbow = 72 + c1 * 8;
 
       p.leftHip = { x: -3, y: 4, z: 4 };
       p.leftKnee = 6;
@@ -265,36 +338,38 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
     }
 
     case 'carry-crate': {
-      // Matches video 0:10-0:13: sturdy waddle holding wooden crate with both arms!
-      const bounce = Math.abs(s1);
-      p.rootY = bounce * 0.055 - 0.035;
-      p.hips.y = s1 * 8;
-      p.hips.z = -c1 * 4.5;
-      p.torso.x = -6 + bounce * 2; // slight lean back counterbalancing weight!
-      p.torso.y = -s1 * 6;
-      p.torso.z = c1 * 3.5;
+      // Fixed forward stride carrying wooden crate with both arms!
+      const leftLeg = sampleForwardLegStride(ph, 24, 38, 12, 2);
+      const rightLeg = sampleForwardLegStride((ph + 0.5) % 1, 24, 38, 12, 2);
+      const bounce = Math.cos((ph - 0.05) * TAU * 2);
 
+      p.rootY = bounce * 0.032 - 0.025;
+      p.hips.y = s1 * 7;
+      p.hips.z = -c1 * 4.0;
+      p.torso.x = -6 + Math.max(0, -bounce) * 2.5;
+      p.torso.y = -s1 * 5;
+      p.torso.z = c1 * 3.0;
       p.head.x = 5 - bounce * 2;
-      p.head.z = -c1 * 4;
+      p.head.z = -c1 * 3.5;
 
-      // Both arms firmly hugging the crate in front
-      p.leftShoulder = { x: -56 + bounce * 4, y: -22, z: 8 };
+      p.leftShoulder = { x: -56 + bounce * 3, y: -22, z: 8 };
       p.leftElbow = 64;
-      p.rightShoulder = { x: -56 + bounce * 4, y: 22, z: -8 };
+      p.rightShoulder = { x: -56 + bounce * 3, y: 22, z: -8 };
       p.rightElbow = 64;
 
-      p.leftHip = { x: -s1 * 26, y: 4, z: 5 };
-      p.leftKnee = Math.max(0, -c1) * 36 + 14;
-      p.rightHip = { x: s1 * 26, y: -4, z: -5 };
-      p.rightKnee = Math.max(0, c1) * 36 + 14;
+      p.leftHip = { x: leftLeg.hipX, y: 4, z: 5 };
+      p.leftKnee = leftLeg.knee + 6;
+      p.leftAnkle = leftLeg.ankle;
+      p.rightHip = { x: rightLeg.hipX, y: -4, z: -5 };
+      p.rightKnee = rightLeg.knee + 6;
+      p.rightAnkle = rightLeg.ankle;
       break;
     }
 
     case 'phone-call': {
-      // Matches video 0:35-0:38: holding smartphone to right ear, gesturing with left hand!
       const talkNod = Math.sin(ph * TAU * 3);
       const gesture = Math.sin(ph * TAU * 2);
-      p.rootY = s1 * 0.016;
+      p.rootY = s1 * 0.014;
       p.hips.y = 8 + s1 * 4;
       p.hips.z = -3;
       p.torso.y = -6 - s1 * 3;
@@ -303,11 +378,9 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
       p.head.x = 2 + Math.sin(ph * TAU * 4) * 3;
       p.head.y = -4 + s1 * 5;
 
-      // Right arm holding phone up beside right ear (clear of face/eyes!)
       p.rightShoulder = { x: -76 + s1 * 3, y: -14, z: -22 };
       p.rightElbow = 116 + talkNod * 3;
 
-      // Left arm animated conversation gesture
       p.leftShoulder = { x: -34 + gesture * 14, y: -10, z: 22 + c1 * 8 };
       p.leftElbow = 64 + Math.cos(ph * TAU * 2) * 18;
 
@@ -319,20 +392,19 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
     }
 
     case 'typing': {
-      // Matches video 0:30-0:33: leaning at desk typing vigorously on laptop!
       const tapL = Math.sin(ph * TAU * 8);
       const tapR = Math.sin(ph * TAU * 8 + Math.PI);
-      p.rootY = -0.06 + s2 * 0.012;
+      p.rootY = -0.06 + s2 * 0.01;
       p.hips.x = -6;
-      p.torso.x = 14 + s1 * 2.5;
-      p.torso.z = s1 * 2;
-      p.head.x = 10 + Math.sin(ph * TAU * 2) * 3.5;
+      p.torso.x = 14 + s1 * 2.2;
+      p.torso.z = s1 * 1.8;
+      p.head.x = 10 + Math.sin(ph * TAU * 2) * 3.0;
       p.head.y = Math.sin(ph * TAU) * 5;
 
-      p.leftShoulder = { x: -56 + tapL * 5, y: -20, z: 6 };
-      p.leftElbow = 72 + tapL * 10;
-      p.rightShoulder = { x: -56 + tapR * 5, y: 20, z: -6 };
-      p.rightElbow = 72 + tapR * 10;
+      p.leftShoulder = { x: -56 + tapL * 4, y: -20, z: 6 };
+      p.leftElbow = 72 + tapL * 9;
+      p.rightShoulder = { x: -56 + tapR * 4, y: 20, z: -6 };
+      p.rightElbow = 72 + tapR * 9;
 
       p.leftHip = { x: -16, y: 6, z: 6 };
       p.leftKnee = 22;
@@ -352,11 +424,9 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
       p.head.y = 4 + scribbleX * 2;
       p.head.z = -5;
 
-      // Left holds notebook steady
       p.leftShoulder = { x: -54, y: -24, z: 8 };
       p.leftElbow = 80;
 
-      // Right scribbles with quill pen across page
       p.rightShoulder = { x: -58 + scribbleY * 5, y: 22 + scribbleX * 8, z: -8 };
       p.rightElbow = 84 + scribbleX * 9;
 
@@ -368,7 +438,6 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
     }
 
     case 'staff-stance': {
-      // Matches video 0:24-0:28: martial training staff stance with guard bounce & flourish!
       const guard = Math.sin(ph * TAU * 2);
       const flourish = ph > 0.45 && ph < 0.78 ? Math.sin(((ph - 0.45) / 0.33) * Math.PI) : 0;
 
@@ -381,15 +450,12 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
       p.head.x = -6;
       p.head.z = -3;
 
-      // Right grips staff firmly near front waist/chest
       p.rightShoulder = { x: -48 - flourish * 24, y: -18 + flourish * 20, z: -22 };
       p.rightElbow = 68 + flourish * 18;
 
-      // Left supports upper shaft across chest
       p.leftShoulder = { x: -64 - flourish * 18, y: 34 - flourish * 16, z: 18 };
       p.leftElbow = 84 - flourish * 14;
 
-      // Wide martial stance
       p.leftHip = { x: -24, y: 12, z: 14 };
       p.leftKnee = 34 - guard * 4;
       p.rightHip = { x: 20, y: -14, z: -14 };
@@ -398,7 +464,6 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
     }
 
     case 'sword-slash': {
-      // Dramatic 2D anime sword slash: Windup -> Cleave -> Hold -> Recover
       if (ph < 0.28) {
         const k = smoothstep(ph / 0.28);
         p.rootY = lerp(0, -0.08, k);
@@ -431,7 +496,6 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
         p.rightHip = { x: lerp(18, 26, k), y: -12, z: -14 };
         p.rightKnee = lerp(24, 22, k);
       } else if (ph < 0.74) {
-        // Dramatic follow-through hold with slight breathing settle
         const settle = Math.sin(((ph - 0.46) / 0.28) * Math.PI) * 3;
         p.rootY = -0.11;
         p.hips.y = 38 + settle;
@@ -479,10 +543,8 @@ function applyEasing(t: number, mode: InterpolationMode): number {
     case 'linear':
       return c;
     case 'easeOutBurst':
-      // STYLE_BIBLE.md signature ease-out burst (fast attack, quick smooth settle!)
       return 1 - Math.pow(1 - c, 3.2);
     case 'overshoot': {
-      // Classic 2D cartoon back-out overshoot
       const s = 1.45;
       const p = c - 1;
       return 1 + (s + 1) * Math.pow(p, 3) + s * Math.pow(p, 2);
@@ -501,10 +563,6 @@ function lerpYawDeg(a: number, b: number, t: number): number {
   return out;
 }
 
-/**
- * Evaluates user-authored Custom Keyframes on the timeline with wrap-around looping,
- * per-keyframe easing curves, optional camera 360° keyframes, prop swaps, and hand gestures!
- */
 export function evaluateCustomKeyframes(
   keyframes: CustomKeyframe[],
   currentFrame: number,
@@ -593,4 +651,3 @@ export function evaluateCustomKeyframes(
     handGestures: hold.handGestures,
   };
 }
-

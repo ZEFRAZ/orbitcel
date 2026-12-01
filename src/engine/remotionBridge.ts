@@ -86,13 +86,108 @@ export function buildRemotionCharacterSpec(state: WorkbenchState): Record<string
   };
 }
 
-export function generateRemotionCharacterSpecCode(state: WorkbenchState): string {
+export function generateRemotionCharacterSpecCode(
+  state: WorkbenchState,
+  spriteBaseName?: string
+): string {
   const spec = buildRemotionCharacterSpec(state);
   const clean = Object.fromEntries(Object.entries(spec).filter(([, v]) => v !== undefined));
   const id = String(spec.id).toUpperCase();
-  return `// Diekspor dari ORBITCEL Workbench → siap ditempel ke src/character_library/cast.ts\nexport const ${id}_SPEC = ${JSON.stringify(
+  const spriteSection = spriteBaseName
+    ? `\nexport const ${id}_SPRITE = {\n  sheetSrc: 'orbitcel/${spriteBaseName}.png',\n  manifestSrc: 'orbitcel/${spriteBaseName}.json',\n  columns: ${state.exportSettings.spriteCols},\n  frameCount: ${state.exportSettings.spriteFrames},\n  fps: ${state.exportSettings.videoFps},\n} as const;\n`
+    : '';
+  return `// Diekspor otomatis dari ORBITCEL v5.0 → siap dipakai di ANIMASI_2d_3d\nexport const ${id}_SPEC = ${JSON.stringify(
     clean,
     null,
     2
-  )} as const;\n`;
+  )} as const;\n${spriteSection}`;
+}
+
+/**
+ * Generates a drop-in 60 FPS Remotion Component (`OrbitcelActor.tsx`) that plays ORBITCEL Sprite Sheets
+ * cleanly inside BOTH 2D Remotion Compositions AND 3D Three.js / React-Three-Fiber scenes!
+ */
+export function generateRemotionOrbitcelActorCode(exampleBaseName = 'orbitcel_karakter_walk_16f'): string {
+  return `import React from 'react';
+import { staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+
+export interface OrbitcelActorProps {
+  /** Path relatif di dalam folder public/, misal: "orbitcel/${exampleBaseName}.png" */
+  sheetSrc: string;
+  /** Jumlah kolom pada grid sprite sheet (cek file .json hasil ekspor) */
+  columns: number;
+  /** Jumlah total frame dalam sprite sheet */
+  frameCount: number;
+  /** FPS playback animasi sprite (default 24 atau 60 FPS agar sinkron dengan komposisi) */
+  animFps?: number;
+  /** Ukuran lebar/tinggi tampilan karakter (px) */
+  size?: number;
+  /** Posisi X/Y & flip horizontal */
+  x?: number;
+  y?: number;
+  flipX?: boolean;
+  scale?: number;
+  loop?: boolean;
+}
+
+/**
+ * Drop-in Remotion 60 FPS 2D Actor untuk Sprite Sheet hasil ORBITCEL v5.0!
+ * Contoh pakai di scene video ANIMASI_2d_3d:
+ *
+ *   <OrbitcelActor
+ *     sheetSrc="orbitcel/${exampleBaseName}.png"
+ *     columns={4}
+ *     frameCount={16}
+ *     animFps={24}
+ *     size={420}
+ *     x={320}
+ *     y={540}
+ *   />
+ */
+export const OrbitcelActor: React.FC<OrbitcelActorProps> = ({
+  sheetSrc,
+  columns,
+  frameCount,
+  animFps = 24,
+  size = 420,
+  x = 0,
+  y = 0,
+  flipX = false,
+  scale = 1,
+  loop = true,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const rows = Math.max(1, Math.ceil(frameCount / Math.max(1, columns)));
+  const rawIdx = Math.floor((frame / Math.max(1, fps)) * animFps);
+  const idx = loop
+    ? ((rawIdx % frameCount) + frameCount) % frameCount
+    : Math.min(frameCount - 1, Math.max(0, rawIdx));
+
+  const col = idx % columns;
+  const row = Math.floor(idx / columns);
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: x,
+        top: y,
+        width: size,
+        height: size,
+        transform: \`translate(-50%, -100%) scale(\${flipX ? -scale : scale}, \${scale})\`,
+        backgroundImage: \`url(\${staticFile(sheetSrc)})\`,
+        backgroundSize: \`\${columns * 100}% \${rows * 100}%\`,
+        backgroundPosition: \`\${columns > 1 ? (col / (columns - 1)) * 100 : 0}% \${
+          rows > 1 ? (row / (rows - 1)) * 100 : 0
+        }%\`,
+        backgroundRepeat: 'no-repeat',
+        imageRendering: 'auto',
+        pointerEvents: 'none',
+      }}
+    />
+  );
+};
+`;
 }

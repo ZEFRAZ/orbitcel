@@ -21,6 +21,14 @@ export interface LimbSample25D {
   p1: P2; // elbow or knee
   p2: P2; // hand or ankle
   z: number; // positive = closer to camera, negative = farther from camera
+  z0: number;
+  z1: number;
+  z2: number;
+  p0Local3D: [number, number, number];
+  p1Local3D: [number, number, number];
+  p2Local3D: [number, number, number];
+  anklePitchDeg?: number;
+  wristPitchDeg?: number;
   footTip?: P2;
   footDirX?: number;
 }
@@ -33,6 +41,8 @@ export interface CharacterKinematics25D {
   torsoTopY: number;
   chinY: number;
   headCenterY: number;
+  headRxHint: number;
+  headRyHint: number;
   bodyTiltDeg: number;
   headTiltDeg: number;
   bodyYawDeg: number;
@@ -64,7 +74,7 @@ export function wrap180(deg: number): number {
 
 /**
  * Pure, rock-solid 3D->2.5D cylindrical character kinematics in 700x1050 design space.
- * Guaranteed NEVER to flip upside-down, stretch bones, or detach joints across all 360° yaw!
+ * Supports full elbow roll, wrist pitch, knee articulation, ankle foot pitch, and exact 3D socket coords!
  */
 export function solveCharacterKinematics25D(opts: {
   pose: JointPose;
@@ -146,8 +156,11 @@ export function solveCharacterKinematics25D(opts: {
     rotYDeg: number,
     rotZDeg: number,
     bendDeg: number,
+    lowerRollDeg: number,
     bendDir: 1 | -1,
-    useHipsYaw: boolean
+    useHipsYaw: boolean,
+    anklePitchDeg?: number,
+    wristPitchDeg?: number
   ): LimbSample25D => {
     const cY = useHipsYaw ? cosH : cosY;
     const sY = useHipsYaw ? sinH : sinY;
@@ -162,6 +175,7 @@ export function solveCharacterKinematics25D(opts: {
     const rx = rad(rotXDeg);
     const ry = rad(rotYDeg);
     const rz = rad(rotZDeg);
+    const lRoll = rad(lowerRollDeg);
 
     const rotVec = (vx: number, vy: number, vz: number, ax: number, ay: number, az: number): [number, number, number] => {
       const y1 = vy * Math.cos(ax) - vz * Math.sin(ax);
@@ -178,11 +192,15 @@ export function solveCharacterKinematics25D(opts: {
 
     const [u1x, u1y, u1z] = rotVec(0, -seg1Len, 0, rx, ry, rz);
     const lowerRx = rx + (bendDir > 0 ? -rad(bendDeg) : rad(bendDeg));
-    const [u2x, u2y, u2z] = rotVec(0, -seg2Len, 0, lowerRx, ry, rz);
+    const [u2x, u2y, u2z] = rotVec(0, -seg2Len, 0, lowerRx, ry + lRoll, rz);
 
-    const p0r = proj(baseLx, 0, baseLz);
-    const p1r = proj(baseLx + u1x, u1y, baseLz + u1z);
-    const p2r = proj(baseLx + u1x + u2x, u1y + u2y, baseLz + u1z + u2z);
+    const p0Local3D: [number, number, number] = [baseLx, 0, baseLz];
+    const p1Local3D: [number, number, number] = [baseLx + u1x, u1y, baseLz + u1z];
+    const p2Local3D: [number, number, number] = [baseLx + u1x + u2x, u1y + u2y, baseLz + u1z + u2z];
+
+    const p0r = proj(p0Local3D[0], p0Local3D[1], p0Local3D[2]);
+    const p1r = proj(p1Local3D[0], p1Local3D[1], p1Local3D[2]);
+    const p2r = proj(p2Local3D[0], p2Local3D[1], p2Local3D[2]);
 
     if (useHipsYaw && pose.rootY <= 0.04) {
       if (p2r.pt[1] > soleY - 4 * u) {
@@ -192,27 +210,58 @@ export function solveCharacterKinematics25D(opts: {
       }
     }
 
-    const avgZ = p0r.z * 0.35 + p1r.z * 0.35 + p2r.z * 0.3;
+    const avgZ = p0r.z * 0.32 + p1r.z * 0.34 + p2r.z * 0.34;
 
     let footTip: P2 | undefined;
     let footDirX: number | undefined;
     if (useHipsYaw) {
-      const footFwd = proj(baseLx + u1x + u2x, u1y + u2y - 4 * u, baseLz + u1z + u2z + 32 * u);
+      const footFwd = proj(p2Local3D[0], p2Local3D[1] - 4 * u, p2Local3D[2] + 32 * u);
       footTip = [footFwd.pt[0], p2r.pt[1] + 1 * u];
       footDirX = -sY;
     }
 
-    return { p0: p0r.pt, p1: p1r.pt, p2: p2r.pt, z: avgZ, footTip, footDirX };
+    return {
+      p0: p0r.pt,
+      p1: p1r.pt,
+      p2: p2r.pt,
+      z: avgZ,
+      z0: p0r.z,
+      z1: p1r.z,
+      z2: p2r.z,
+      p0Local3D,
+      p1Local3D,
+      p2Local3D,
+      anklePitchDeg,
+      wristPitchDeg,
+      footTip,
+      footDirX,
+    };
   };
 
   const tiltRad = rad(bodyTiltDeg);
   const shOriginX = cx + Math.sin(tiltRad) * torsoLenPx * 0.85;
   const shOriginY = torsoTopY + 18 * u;
 
-  const leftArm = solveLimbChain(shOriginX, shOriginY, shoulderHalfW, 0, armLenPx * 0.51, armLenPx * 0.49, pose.leftShoulder.x, pose.leftShoulder.y, pose.leftShoulder.z, pose.leftElbow, 1, false);
-  const rightArm = solveLimbChain(shOriginX, shOriginY, -shoulderHalfW, 0, armLenPx * 0.51, armLenPx * 0.49, pose.rightShoulder.x, pose.rightShoulder.y, pose.rightShoulder.z, pose.rightElbow, 1, false);
-  const leftLeg = solveLimbChain(cx, hipY, hipHalfW, 0, legLenPx * 0.5, legLenPx * 0.5, pose.leftHip.x, pose.leftHip.y, pose.leftHip.z, pose.leftKnee, -1, true);
-  const rightLeg = solveLimbChain(cx, hipY, -hipHalfW, 0, legLenPx * 0.5, legLenPx * 0.5, pose.rightHip.x, pose.rightHip.y, pose.rightHip.z, pose.rightKnee, -1, true);
+  const leftArm = solveLimbChain(
+    shOriginX, shOriginY, shoulderHalfW, 0, armLenPx * 0.51, armLenPx * 0.49,
+    pose.leftShoulder.x, pose.leftShoulder.y, pose.leftShoulder.z, pose.leftElbow, pose.leftElbowRoll ?? 0, 1, false,
+    undefined, pose.leftWrist ?? 0
+  );
+  const rightArm = solveLimbChain(
+    shOriginX, shOriginY, -shoulderHalfW, 0, armLenPx * 0.51, armLenPx * 0.49,
+    pose.rightShoulder.x, pose.rightShoulder.y, pose.rightShoulder.z, pose.rightElbow, pose.rightElbowRoll ?? 0, 1, false,
+    undefined, pose.rightWrist ?? 0
+  );
+  const leftLeg = solveLimbChain(
+    cx, hipY, hipHalfW, 0, legLenPx * 0.5, legLenPx * 0.5,
+    pose.leftHip.x, pose.leftHip.y, pose.leftHip.z, pose.leftKnee, 0, -1, true,
+    pose.leftAnkle ?? 0
+  );
+  const rightLeg = solveLimbChain(
+    cx, hipY, -hipHalfW, 0, legLenPx * 0.5, legLenPx * 0.5,
+    pose.rightHip.x, pose.rightHip.y, pose.rightHip.z, pose.rightKnee, 0, -1, true,
+    pose.rightAnkle ?? 0
+  );
 
   const capeDepthZ = -cosY * 68;
   const scTop = projectLocal(hipHalfW * 1.55, 10 * u, -8 * u, cx, hipY);
@@ -226,6 +275,8 @@ export function solveCharacterKinematics25D(opts: {
     torsoTopY,
     chinY,
     headCenterY,
+    headRxHint: headRy,
+    headRyHint: headRy,
     bodyTiltDeg,
     headTiltDeg,
     bodyYawDeg,

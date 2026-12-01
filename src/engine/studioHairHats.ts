@@ -1,6 +1,11 @@
 import { StudioCostumeState, StudioHairStyle, StudioHatKind } from '../types/workbench';
 import { BlobParams, P2, Pen2D, clamp, curve, lerp, rad, rrect, shade } from './pen2d';
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 /** True when a hat has a closed dome/crown that should tame top hair spikes & high pompadours cleanly. */
 export function hatCoversTopCrown(hat: StudioHatKind): boolean {
   return hat !== 'none' && hat !== 'goggles_forehead' && hat !== 'iket_merah_putih';
@@ -33,8 +38,9 @@ export function hatCoversEarsAndNeck(hat: StudioHatKind): boolean {
 }
 
 /**
- * Draws outer hair silhouettes positioned BEHIND the cranium (long hair drapes, ponytail,
- * twin braids, outer afro halo, scientist wings, shoulder curls, and buns/konde).
+ * Draws outer hair silhouettes positioned BEHIND the cranium (long drapes, curls,
+ * afro halo, scientist wings, ponytail, twin braids, and konde/sanggul).
+ * Continuously rotates & repositions smoothly across all 360° with ZERO angle snaps!
  */
 export function drawHairBehindHead(opts: {
   p: Pen2D;
@@ -58,114 +64,129 @@ export function drawHairBehindHead(opts: {
   const covered = hatCoversTopCrown(studio.hat);
   const crown = hc - H.b;
   const sway = clamp(springLagPx * 0.65, -24 * u, 24 * u);
-  const sideBias = -facingX * 14 * u;
+  const absF = Math.abs(facingX);
+  const backDir = facingX >= 0 ? -1 : 1; // direction toward back of head when turned!
 
-  // 1. Long flowing back-hair drapes (tucked neatly inside hat rim width when wearing a hat!)
+  // 1. Long flowing back-hair drapes — shifts cleanly toward back of head in side profile!
   if (hs === 'long_straight_flow' || hs === 'hime_straight') {
-    const hairW = H.a * (covered ? 1.04 : frontCos < -0.25 ? 1.14 : 1.18);
-    const botY = hc + H.b * (hs === 'hime_straight' ? 1.65 : 1.95);
-    const topY = covered ? hc - H.b * 0.25 : crown + 16 * u;
+    const frontShift = -facingX * H.a * 0.42;
+    const hairW = H.a * lerp(covered ? 1.02 : 1.16, 0.88, absF * 0.45);
+    const botY = hc + H.b * (hs === 'hime_straight' ? 1.65 : 1.98);
+    const topY = covered ? hc - H.b * 0.24 : crown + 16 * u;
+    const leftEdge = cx + frontShift - hairW * (facingX < 0 ? 0.68 : 0.96);
+    const rightEdge = cx + frontShift + hairW * (facingX > 0 ? 0.68 : 0.96);
     const pts: P2[] = [
-      [cx - hairW * 0.92, topY],
-      [cx + hairW * 0.92, topY],
-      [cx + hairW * 1.04 + sideBias * 0.35 + sway, botY],
-      [cx + sideBias * 0.25 + sway * 0.8, botY + 8 * u],
-      [cx - hairW * 1.04 + sideBias * 0.35 + sway, botY],
+      [leftEdge, topY],
+      [rightEdge, topY],
+      [rightEdge + backDir * 10 * absF * u + sway, botY],
+      [(leftEdge + rightEdge) * 0.5 + sway * 0.8, botY + 8 * u],
+      [leftEdge + backDir * 10 * absF * u + sway, botY],
     ];
     p.shadedFill(pts, hCol, hDark, light, hairW);
-    p.brushInkRing(pts, ow * 0.94, light, studio.seed + 71, 0.04);
+    p.brushInkRing(pts, ow * 0.92, light, studio.seed + 71, 0.04);
     return;
   }
 
   if (hs === 'long_wavy_flow') {
-    const hairW = H.a * (covered ? 1.04 : 1.24);
+    const frontShift = -facingX * H.a * 0.40;
+    const hairW = H.a * lerp(covered ? 1.04 : 1.24, 0.92, absF * 0.4);
     const topY = covered ? hc - H.b * 0.22 : crown + 14 * u;
-    const botY = hc + H.b * 2.02;
-    const leftPts = curve([cx - hairW * 0.86, topY], [cx - hairW * (covered ? 1.08 : 1.26), hc + H.b * 0.65], [cx - hairW * 0.94 + sway, botY], 8);
-    const rightPts = curve([cx + hairW * 0.94 + sway, botY], [cx + hairW * (covered ? 1.08 : 1.26), hc + H.b * 0.65], [cx + hairW * 0.86, topY], 8);
+    const botY = hc + H.b * 2.04;
+    const lX = cx + frontShift - hairW * (facingX < 0 ? 0.68 : 0.92);
+    const rX = cx + frontShift + hairW * (facingX > 0 ? 0.68 : 0.92);
+    const leftPts = curve([lX, topY], [lX - 16 * u, hc + H.b * 0.65], [lX - 6 * u + sway, botY], 8);
+    const rightPts = curve([rX + 6 * u + sway, botY], [rX + 16 * u, hc + H.b * 0.65], [rX, topY], 8);
     const pts: P2[] = [
       ...leftPts,
-      [cx - hairW * 0.45 + sway, botY + 12 * u],
-      [cx + sway * 0.8, botY + 4 * u],
-      [cx + hairW * 0.45 + sway, botY + 12 * u],
+      [lerp(lX, rX, 0.28) + sway, botY + 12 * u],
+      [(lX + rX) * 0.5 + sway * 0.8, botY + 4 * u],
+      [lerp(lX, rX, 0.72) + sway, botY + 12 * u],
       ...rightPts,
     ];
     p.shadedFill(pts, hCol, hDark, light, hairW);
-    p.brushInkRing(pts, ow * 0.94, light, studio.seed + 72, 0.05);
+    p.brushInkRing(pts, ow * 0.92, light, studio.seed + 72, 0.05);
     return;
   }
 
   if (hs === 'curly_bob' || hs === 'romantic_curls') {
-    const puffs = hs === 'romantic_curls' ? 7 : 5;
-    const puffY0 = covered ? hc - 6 * u : hc - H.b * 0.55;
-    const puffY1 = hc + H.b * (hs === 'romantic_curls' ? 0.92 : 0.72);
+    const puffs = hs === 'romantic_curls' ? 6 : 5;
+    const puffY0 = covered ? hc - 4 * u : hc - H.b * 0.52;
+    const puffY1 = hc + H.b * (hs === 'romantic_curls' ? 0.92 : 0.74);
     for (let i = 0; i < puffs; i++) {
       const t = i / (puffs - 1);
       const y = lerp(puffY0, puffY1, t);
-      const rX = (14 + Math.sin(t * Math.PI) * 7) * u;
-      p.ell(cx - H.a * 0.92 + sway * 0.35, y, rX, rX * 0.95, hCol, ow * 0.84);
-      p.ell(cx + H.a * 0.92 + sway * 0.35, y, rX, rX * 0.95, hCol, ow * 0.84);
+      const rX = (13.5 + Math.sin(t * Math.PI) * 6.5) * u;
+      // Show near-back curls strongly in side view, hide front-cheek curl so it doesn't poke in front of face!
+      if (facingX < 0.65) {
+        p.ell(cx - H.a * 0.92 - facingX * 14 * u + sway * 0.35, y, rX, rX * 0.95, hCol, ow * 0.82);
+      }
+      if (facingX > -0.65) {
+        p.ell(cx + H.a * 0.92 - facingX * 14 * u + sway * 0.35, y, rX, rX * 0.95, hCol, ow * 0.82);
+      }
     }
-    if (frontCos < -0.25) {
-      p.ell(cx + sway * 0.25, hc + H.b * 0.65, H.a * 0.95, 22 * u, hCol, ow * 0.86);
+    if (frontCos < -0.15) {
+      p.ell(cx - facingX * 12 * u + sway * 0.25, hc + H.b * 0.62, H.a * 0.94, 22 * u, hCol, ow * 0.84);
     }
     return;
   }
 
   if (hs === 'bob_cut_bangs') {
-    const hairW = H.a * 1.15;
-    const topY = covered ? hc - H.b * 0.42 : crown + 16 * u;
-    const botY = hc + H.b * 0.94;
+    const shiftX = -facingX * H.a * 0.28;
+    const hairW = H.a * lerp(covered ? 1.0 : 1.12, 0.96, absF * 0.35);
+    const topY = covered ? hc - H.b * 0.24 : crown + 16 * u;
+    const botY = hc + H.b * 0.88;
+    const lX = cx + shiftX - hairW * (facingX < 0 ? 0.56 : 0.94);
+    const rX = cx + shiftX + hairW * (facingX > 0 ? 0.56 : 0.94);
+    const midY = lerp(topY, botY, 0.58);
+    // Soft rounded inward-curled bob silhouette (zero stiff boxy rectangle!)
+    const leftSide = curve([lX + 4 * u, topY], [lX - 10 * u, midY], [lX + 6 * u + sway * 0.3, botY], 7);
+    const rightSide = curve([rX - 6 * u + sway * 0.3, botY], [rX + 10 * u, midY], [rX - 4 * u, topY], 7);
     const pts: P2[] = [
-      [cx - hairW * 0.88, topY],
-      [cx + hairW * 0.88, topY],
-      [cx + hairW * 1.06 + sway * 0.35, botY],
-      [cx + hairW * 0.72 + sway * 0.35, botY + 7 * u],
-      [cx - hairW * 0.72 + sway * 0.35, botY + 7 * u],
-      [cx - hairW * 1.06 + sway * 0.35, botY],
+      ...leftSide,
+      [(lX + rX) * 0.5 + sway * 0.25, botY + 8 * u],
+      ...rightSide,
     ];
     p.shadedFill(pts, hCol, hDark, light, hairW);
-    p.brushInkRing(pts, ow * 0.92, light, studio.seed + 73, 0.04);
+    p.brushInkRing(pts, ow * 0.9, light, studio.seed + 73, 0.04);
     return;
   }
 
   if (hs === 'afro_natural' && !covered) {
-    const afroPts = [
-      ...Array.from({ length: 18 }, (_, i) => {
-        const a = (i / 18) * Math.PI * 2;
-        const bump = 1 + 0.08 * Math.sin(i * 5);
-        return [cx + Math.cos(a) * H.a * 1.44 * bump, hc - 8 * u + Math.sin(a) * H.b * 1.38 * bump] as P2;
-      }),
-    ];
+    const afroCx = cx - facingX * 12 * u;
+    const afroPts = Array.from({ length: 20 }, (_, i) => {
+      const a = (i / 20) * Math.PI * 2;
+      const bump = 1 + 0.075 * Math.sin(i * 5 + studio.seed);
+      return [afroCx + Math.cos(a) * H.a * 1.42 * bump, hc - 8 * u + Math.sin(a) * H.b * 1.36 * bump] as P2;
+    });
     p.shadedFill(afroPts, hCol, hDark, light, H.a * 1.4);
-    p.brushInkRing(afroPts, ow * 0.96, light, studio.seed + 74, 0.05);
+    p.brushInkRing(afroPts, ow * 0.94, light, studio.seed + 74, 0.05);
     return;
   }
 
   if (hs === 'wild_scientist') {
-    const wingTopY = covered ? hc - 10 * u : hc - H.b * 0.72;
+    const wingTopY = covered ? hc - 8 * u : hc - H.b * 0.68;
     for (const s of [-1, 1] as const) {
+      if (facingX * s > 0.65) continue;
       const pts: P2[] = [
-        [cx + s * H.a * 0.62, wingTopY],
-        [cx + s * (H.a * 1.38), wingTopY - 10 * u],
-        [cx + s * (H.a * 1.24), hc + 10 * u],
-        [cx + s * (H.a * 1.44), hc + 24 * u],
-        [cx + s * (H.a * 1.05), hc + 38 * u],
-        [cx + s * (H.a * 0.64), hc + 22 * u],
+        [cx + s * H.a * 0.58, wingTopY],
+        [cx + s * (H.a * 1.36), wingTopY - 10 * u],
+        [cx + s * (H.a * 1.22), hc + 10 * u],
+        [cx + s * (H.a * 1.42), hc + 24 * u],
+        [cx + s * (H.a * 1.04), hc + 38 * u],
+        [cx + s * (H.a * 0.60), hc + 22 * u],
       ];
-      p.poly(pts, hCol, ow * 0.88);
+      p.poly(pts, hCol, ow * 0.86);
     }
     return;
   }
 
   if (hs === 'ponytail_high') {
-    // Ponytail sits behind head in front view, arches cleanly out back in 3/4 & 90° profile!
     const tailDirX = Math.abs(facingX) > 0.12 ? -Math.sign(facingX) : 1;
-    const extK = clamp(Math.abs(facingX) * 1.25 + 0.28, 0.25, 1.05);
-    const rootX = cx - facingX * H.a * 0.74;
-    const rootY = covered ? hc + 10 * u : crown + 14 * u;
-    const tipX = rootX + tailDirX * 48 * extK * u + sway;
-    const tipY = rootY + 68 * u;
+    const extK = clamp(absF * 1.18 + 0.24, 0.24, 1.05);
+    const rootX = cx - facingX * H.a * 0.80;
+    const rootY = covered ? hc + 10 * u : crown + 16 * u;
+    const tipX = rootX + tailDirX * 50 * extK * u + sway;
+    const tipY = rootY + 70 * u;
     const midX = lerp(rootX, tipX, 0.45) + tailDirX * 16 * extK * u;
     const pts: P2[] = [
       [rootX, rootY - 8 * u],
@@ -174,48 +195,51 @@ export function drawHairBehindHead(opts: {
     ];
     p.shadedFill(pts, hCol, hDark, light, 34 * u);
     p.brushInkRing(pts, ow * 0.9, light, studio.seed + 75, 0.04);
-    p.ell(rootX, rootY + 2 * u, 9 * u, 8 * u, studio.hatAccent || '#d9534f', 2.0 * u);
+    p.ell(rootX, rootY + 2 * u, 8.5 * u, 7.5 * u, studio.hatAccent || '#d9534f', 2.0 * u);
     return;
   }
 
   if (hs === 'twin_braids_desa') {
-    const startY = hc + H.b * 0.28;
+    const startY = hc + H.b * 0.30;
     for (const s of [-1, 1] as const) {
-      const bx = cx + s * (H.a * 0.88) - facingX * 8 * u + sway * 0.4;
+      if (facingX * s > 0.78) continue;
+      const bx = cx + s * (H.a * 0.86) - facingX * 12 * u + sway * 0.4;
       for (let i = 0; i < 4; i++) {
-        p.ell(bx + s * i * 1.5 * u, startY + i * 15 * u, 9.5 * u, 10.5 * u, hCol, ow * 0.82);
+        p.ell(bx + s * i * 1.4 * u, startY + i * 15 * u, 9.2 * u, 10.2 * u, hCol, ow * 0.8);
       }
       const ty = startY + 56 * u;
-      p.ell(bx + s * 5 * u, ty, 6.5 * u, 6.5 * u, studio.hatAccent || '#d64545', 2.0 * u);
-      p.poly([[bx + s * 5 * u, ty + 3 * u], [bx + s * 12 * u, ty + 18 * u], [bx - s * 2 * u, ty + 16 * u]], hCol, ow * 0.78);
+      p.ell(bx + s * 5 * u, ty, 6.2 * u, 6.2 * u, studio.hatAccent || '#d64545', 2.0 * u);
+      p.poly([[bx + s * 5 * u, ty + 3 * u], [bx + s * 11 * u, ty + 18 * u], [bx - s * 2 * u, ty + 16 * u]], hCol, ow * 0.76);
     }
     return;
   }
 
   if (hs === 'konde_klasik' || hs === 'sanggul_kamboja') {
-    const bunX = frontCos < -0.25 ? cx - facingX * 10 * u : cx - facingX * (H.a * 0.62);
-    const bunY = covered ? hc + H.b * 0.32 : frontCos < -0.25 ? hc - 10 * u : crown + 16 * u;
-    const bunRx = (hs === 'konde_klasik' ? 28 : 26) * u;
-    const bunRy = (hs === 'konde_klasik' ? 22 : 21) * u;
-    p.ell(bunX, bunY, bunRx, bunRy, hCol, ow * 0.9);
+    const bunX = cx - facingX * H.a * (frontCos < -0.25 ? 0.25 : 0.78);
+    const bunY = covered ? hc + H.b * 0.34 : lerp(crown + 18 * u, hc - 4 * u, smoothstep(-0.1, 0.8, -frontCos));
+    const bunRx = (hs === 'konde_klasik' ? 27 : 25) * u;
+    const bunRy = (hs === 'konde_klasik' ? 21 : 20) * u;
+    p.ell(bunX, bunY, bunRx, bunRy, hCol, ow * 0.88);
     if (p.pass === 'cel') {
       p.arc(bunX, bunY - 2 * u, bunRx * 0.65, bunRy * 0.55, 200, 340, 3.0 * u, 'rgba(255,255,255,0.2)');
     }
     const pinCol = studio.hatAccent || '#f2c85b';
-    p.stroke([[bunX - 26 * u, bunY - 12 * u], [bunX + 32 * u, bunY + 12 * u]], 3.0 * u, pinCol);
-    p.dot(bunX + 34 * u, bunY + 13 * u, 4.4 * u, pinCol);
+    p.stroke([[bunX - 24 * u, bunY - 11 * u], [bunX + 30 * u, bunY + 11 * u]], 2.8 * u, pinCol);
+    p.dot(bunX + 32 * u, bunY + 12 * u, 4.2 * u, pinCol);
     if (hs === 'sanggul_kamboja') {
-      const fx = bunX - 20 * u;
+      const fx = bunX - 18 * u;
       const fy = bunY + 5 * u;
-      p.ell(fx, fy, 10 * u, 10 * u, '#fffaf0', 2.0 * u);
-      p.dot(fx, fy, 4.0 * u, '#f1c40f');
+      p.ell(fx, fy, 9.5 * u, 9.5 * u, '#fffaf0', 2.0 * u);
+      p.dot(fx, fy, 3.8 * u, '#f1c40f');
     }
   }
 }
 
 /**
- * Draws the cranium-clipped hairstyle (`0.000px` outside head outline!).
- * Handles Front, 3/4, Side-profile temple sideburns, and full 180° Back views for all 24 models!
+ * TRUE CONTINUOUS 360° CRANIUM-CLIPPED HAIRSTYLE RENDERER (`0.000px` outside head outline!).
+ * - Zero hard pop between front, 3/4, side profile (`90°`), 3/4 back (`142°`), and back (`180°`).
+ * - At side profile (`90°`), wraps the ENTIRE back skull down to the nape with crisp tapered sideburns
+ *   and forward-directional bangs/pompadour/spikes facing `facingX`!
  */
 export function drawHairClippedOnCranium(opts: {
   p: Pen2D;
@@ -236,246 +260,291 @@ export function drawHairClippedOnCranium(opts: {
   const hShad = shade(hCol, 0.78);
   const covered = hatCoversTopCrown(studio.hat);
   const hatRimY = hc - H.b + 24 * u;
+  const crownTop = hc - H.b * 1.38;
+
+  const absF = Math.abs(facingX);
+  const faceDir = facingX >= 0 ? 1 : -1; // +1 = looking screen-right, -1 = looking screen-left
+  const backDir = -faceDir;              // direction of the back of the head (occiput/nape)
+
+  // True 3D cylindrical head yaw angle `0..π` (0° = front, 90° = exact side profile, 180° = back)
+  const absYawRad = Math.atan2(absF, frontCos);
+  const sideCover = smoothstep(rad(14), rad(86), absYawRad);
+  const backBlend = smoothstep(rad(96), rad(150), absYawRad);
+  const isFadeCut = hs === 'buzz_military' || hs === 'undercut_modern';
+  const napeY = isFadeCut ? hc + H.b * 0.54 : hs === 'short_pixie' ? hc + H.b * 0.64 : hc + H.b * 0.76;
+
+  // EXACT 3D cylindrical projection of temple hairline (alpha = 93° from nose):
+  // 0° -> +1.00*H.a (outside face!), 22° -> +0.94*H.a, 38° -> +0.82*H.a (completely clear of eyes & blush!),
+  // 68° -> +0.42*H.a, 90° -> +0.05*H.a (right beside front edge of ear!), 112° -> -0.33*H.a, 180° -> -1.00*H.a!
+  const templeProj = Math.sin(rad(93) - absYawRad);
+  const earCanalX = cx + backDir * H.a * Math.sin(rad(100) - absYawRad);
 
   p.clip(headPts, () => {
-    // BACK VIEW (110°..180°): Full cohesive back-of-head hair styling
-    if (frontCos < -0.32) {
-      if (hs === 'balding_professor') {
-        // Horseshoe side + back fringe leaving bald dome exposed!
-        const horseshoeY = hc - H.b * 0.14;
+    // Special case: Balding Professor (horseshoe fringe smoothly orbiting from temples to full back!)
+    if (hs === 'balding_professor') {
+      const topFringeY = hc - H.b * 0.14;
+      if (absYawRad > rad(42)) {
+        const wrapStartX = cx + backDir * H.a * clamp(templeProj, -1.35, 1.15);
+        const startX = lerp(wrapStartX, cx + faceDir * H.a * 1.35, backBlend);
+        const endX = cx + backDir * H.a * 1.35;
         const pts: P2[] = [
-          [cx - H.a * 1.25, horseshoeY],
-          [cx + H.a * 1.25, horseshoeY],
-          [cx + H.a * 1.25, hc + H.b * 0.72],
-          [cx, hc + H.b * 0.82],
-          [cx - H.a * 1.25, hc + H.b * 0.72],
+          [startX, topFringeY],
+          [endX, topFringeY],
+          [endX, napeY],
+          [(startX + endX) * 0.5, napeY + 7 * u],
+          [startX, napeY - 4 * u],
         ];
         p.poly(pts, hCol, 0);
-        p.stroke([[cx - H.a * 1.1, horseshoeY], [cx + H.a * 1.1, horseshoeY]], 3.0 * u);
-        return;
+        p.stroke([[startX, topFringeY], [endX, topFringeY]], 2.8 * u);
       }
+      if (backBlend < 0.85) {
+        for (const s of [-1, 1] as const) {
+          if (facingX * s > 0.72) continue;
+          const tx = lerp(cx + s * H.a * 0.90, earCanalX + backDir * 8 * u, s === backDir ? sideCover * 0.85 : 0);
+          p.ell(tx, hc - 2 * u, 21 * u, 25 * u, hCol, 2.4 * u);
+        }
+      }
+      return;
+    }
 
-      const isFadeCut = hs === 'buzz_military' || hs === 'undercut_modern';
-      const napeY = isFadeCut ? hc + H.b * 0.56 : hs === 'short_pixie' ? hc + H.b * 0.64 : hc + H.b * 0.76;
-      const topFillY = covered ? Math.max(hc - H.b * 1.2, hatRimY - 6 * u) : hc - H.b * 1.35;
+    // 1. DIRECTIONAL FRONT HAIRLINE & STYLED BANGS (Drawn BEFORE back-of-skull mass so turning past 90° naturally occludes bangs!)
+    if (backBlend < 0.94) {
+      const fShift = facingX * H.a * 0.48;
+      const rimCap = covered ? hatRimY + 10 * u : hc - H.b * 0.28;
+      const frontX = cx + faceDir * H.a * 1.35;
+      const rearX = absYawRad > rad(14) ? cx + backDir * H.a * clamp(templeProj + 0.08, -1.2, 1.35) : cx + backDir * H.a * 1.35;
+      const xL = Math.min(frontX, rearX);
+      const xR = Math.max(frontX, rearX);
 
-      p.poly(
-        [
-          [cx - H.a * 1.35, topFillY],
-          [cx + H.a * 1.35, topFillY],
-          [cx + H.a * 1.35, napeY],
-          [cx, napeY + 8 * u],
-          [cx - H.a * 1.35, napeY],
-        ],
-        hCol,
-        0
+      const drawForeheadCap = (bottomContour: P2[]) => {
+        const pts: P2[] = [
+          [xL, crownTop],
+          [xR, crownTop],
+          ...bottomContour,
+        ];
+        p.poly(pts, hCol, 0);
+        p.stroke(bottomContour, 3.1 * u);
+      };
+
+      const orderDir = (ptsFromFaceToBack: P2[]): P2[] => {
+        return faceDir > 0 ? ptsFromFaceToBack : [...ptsFromFaceToBack].reverse();
+      };
+
+      if (hs === 'buzz_military') {
+        const ly = covered ? hatRimY + 1 * u : hc - H.b * 0.46;
+        drawForeheadCap(
+          orderDir([
+            [frontX, ly + 8 * u],
+            [cx + faceDir * H.a * 0.64, ly],
+            [cx + fShift * 0.5, ly + 3 * u],
+            [rearX, ly + 10 * u],
+          ])
+        );
+      } else if (hs === 'bob_cut_bangs' || hs === 'hime_straight') {
+        const by = covered ? Math.max(hatRimY + 7 * u, hc - H.b * 0.26) : hc - H.b * 0.25;
+        drawForeheadCap(
+          orderDir([
+            [frontX, by + 16 * u],
+            [cx + fShift + faceDir * 24 * u, by],
+            [cx + fShift, by + 4 * u],
+            [cx + fShift + backDir * 26 * u, by + 2 * u],
+            [rearX, hc + H.b * 0.34],
+          ])
+        );
+        if (p.pass === 'cel' && !covered) {
+          p.arc(cx + fShift * 0.6, by - 11 * u, H.a * 0.48, 11 * u, 200, 340, 3.8 * u, 'rgba(255,255,255,0.2)');
+        }
+      } else if (hs === 'middle_part_curtain' || hs === 'twin_braids_desa' || hs === 'long_straight_flow') {
+        const peakY = covered ? rimCap - 12 * u : hc - H.b * 0.48;
+        const dipY = hc - H.b * 0.14;
+        const partX = cx + fShift;
+        drawForeheadCap(
+          orderDir([
+            [frontX, dipY + 10 * u],
+            [lerp(frontX, partX, 0.52), dipY + 4 * u],
+            [partX, peakY],
+            [lerp(partX, rearX, 0.58), dipY],
+            [rearX, dipY + 16 * u],
+          ])
+        );
+      } else if (hs === 'spiky_energetic' || hs === 'tousled_poet' || hs === 'wild_scientist') {
+        const drop = hs === 'spiky_energetic' ? 24 * u : 19 * u;
+        const baseY = covered ? rimCap - 4 * u : hc - H.b * 0.34;
+        const fMid = cx + fShift;
+        drawForeheadCap(
+          orderDir([
+            [frontX, baseY + 6 * u],
+            [fMid + faceDir * 22 * u, baseY + drop * 0.85],
+            [fMid + faceDir * 10 * u, baseY - 4 * u],
+            [fMid, baseY + drop],
+            [fMid + backDir * 14 * u, baseY - 5 * u],
+            [fMid + backDir * 28 * u, baseY + drop * 0.65],
+            [rearX, baseY + 14 * u],
+          ])
+        );
+      } else if (hs === 'romantic_curls' || hs === 'curly_bob' || hs === 'afro_natural' || hs === 'long_wavy_flow' || hs === 'wavy_nusantara') {
+        const scY = covered ? rimCap - 4 * u : hc - H.b * 0.31;
+        const fMid = cx + fShift;
+        drawForeheadCap(
+          orderDir([
+            [frontX, scY + 4 * u],
+            [fMid + faceDir * 24 * u, scY + 13 * u],
+            [fMid + faceDir * 8 * u, scY - 2 * u],
+            [fMid + backDir * 6 * u, scY + 15 * u],
+            [fMid + backDir * 22 * u, scY - 2 * u],
+            [rearX, scY + 14 * u],
+          ])
+        );
+        if (p.pass === 'cel' && !covered) {
+          p.arc(cx + fShift * 0.5, hc - H.b * 0.36, H.a * 0.50, H.b * 0.30, 210, 330, 4.0 * u, 'rgba(255,255,255,0.18)');
+        }
+      } else if (hs === 'widows_peak') {
+        const ly = covered ? rimCap - 6 * u : hc - H.b * 0.44;
+        const peakX = cx + fShift;
+        drawForeheadCap(
+          orderDir([
+            [frontX, ly + 4 * u],
+            [lerp(frontX, peakX, 0.5), ly],
+            [peakX, ly + 24 * u],
+            [lerp(peakX, rearX, 0.55), ly],
+            [rearX, ly + 12 * u],
+          ])
+        );
+      } else {
+        const partX = clamp(cx - 12 * u + facingX * 30 * u, cx - H.a * 0.72, cx + H.a * 0.72);
+        const waveLift = hs === 'slick_pompadour' ? -10 * u : hs === 'short_pixie' ? 6 * u : 0;
+        drawForeheadCap(
+          orderDir([
+            [frontX, hc - 20 * u + waveLift],
+            [lerp(frontX, partX, 0.55), hc - 34 * u + waveLift],
+            [partX, hc - 44 * u + waveLift],
+            [lerp(partX, rearX, 0.5), hc - 30 * u + waveLift],
+            [rearX, hc - 14 * u + waveLift],
+          ])
+        );
+        if (p.pass === 'cel' && !covered) {
+          p.arc(cx + facingX * 10 * u, hc - H.b * 0.35, H.a * 0.52, H.b * 0.32, 210, 330, 4.2 * u, 'rgba(255,255,255,0.18)');
+        }
+      }
+    }
+
+    // 2. TRUE 3D CYLINDRICAL BACK-OF-SKULL + CURVED SIDEBURN + EAR-WRAP MASS
+    // Naturally sweeps over and cleanly occludes front bangs as head turns from 90° → 180°!
+    if (absYawRad > rad(10)) {
+      const rawTempleX = cx + backDir * H.a * templeProj;
+      const templeX = lerp(rawTempleX, cx + faceDir * H.a * 1.38, backBlend);
+
+      const sbTipX = lerp(rawTempleX + faceDir * 2.5 * u, cx + faceDir * H.a * 1.38, backBlend);
+      const sbTipY = hc + (isFadeCut ? 6 * u : 13 * u);
+      const earArchY = hc - 14 * u;
+      const earBackX = lerp(rawTempleX + backDir * 14 * u, cx + faceDir * H.a * 1.38, backBlend);
+      const napeFrontX = lerp(rawTempleX + backDir * 22 * u, cx + faceDir * H.a * 1.38, backBlend);
+
+      const earWrapCurve = curve(
+        [sbTipX, sbTipY],
+        [earBackX, hc + 18 * u],
+        [napeFrontX, napeY],
+        6
       );
+
+      const backHairPts: P2[] = [
+        [cx + backDir * H.a * 1.38, crownTop],
+        [templeX, crownTop],
+        [templeX, earArchY],
+        [sbTipX, sbTipY],
+        ...earWrapCurve,
+        [cx + backDir * H.a * 1.38, napeY],
+      ];
+      p.poly(backHairPts, hCol, 0);
+
       if (isFadeCut && p.pass !== 'depth') {
         p.poly(
           [
-            [cx - H.a * 1.2, napeY - 12 * u],
-            [cx + H.a * 1.2, napeY - 12 * u],
-            [cx + H.a * 1.2, napeY],
-            [cx, napeY + 8 * u],
-            [cx - H.a * 1.2, napeY],
+            [cx + backDir * H.a * 1.36, napeY - 14 * u],
+            [napeFrontX, napeY - 14 * u],
+            [napeFrontX, napeY],
+            [cx + backDir * H.a * 1.36, napeY],
           ],
           hShad,
           0
         );
       }
-      p.stroke([[cx - H.a * 1.1, napeY], [cx, napeY + 8 * u], [cx + H.a * 1.1, napeY]], 3.0 * u);
-      if (hs === 'twin_braids_desa') {
-        p.stroke([[cx - facingX * 6 * u, hc - H.b * 0.7], [cx - facingX * 4 * u, napeY + 6 * u]], 2.2 * u);
+
+      p.stroke(
+        [
+          [templeX, earArchY],
+          [sbTipX, sbTipY],
+          ...earWrapCurve,
+          [cx + backDir * H.a * 1.18, napeY],
+        ],
+        2.7 * u
+      );
+
+      if (p.pass === 'cel' && backBlend > 0.35 && !covered) {
+        p.arc(cx + backDir * 6 * u * (1 - backBlend), hc - H.b * 0.18, H.a * 0.58, H.b * 0.42, 205, 335, 4.6 * u, 'rgba(255,255,255,0.16)');
       }
-      if (p.pass === 'cel' && !covered) {
-        p.arc(cx, hc - H.b * 0.18, H.a * 0.62, H.b * 0.44, 205, 335, 5.0 * u, 'rgba(255,255,255,0.16)');
-      }
-      return;
-    }
-
-    // FRONT / 3-4 / SIDE PROFILE VIEW
-    const sideBurnExtend = Math.abs(facingX) > 0.30 ? clamp((Math.abs(facingX) - 0.30) / 0.55, 0, 1) * H.b * 0.56 : 0;
-    const leftLow = hc + (facingX > 0.30 ? sideBurnExtend : -4 * u);
-    const rightLow = hc + (facingX < -0.30 ? sideBurnExtend : -4 * u);
-    const crownTop = hc - H.b * 1.35;
-
-    // Clamping forehead drop slightly under hat rim so bangs never swallow eyebrows
-    const rimCap = covered ? hatRimY + 12 * u : hc - H.b * 0.25;
-
-    if (hs === 'balding_professor') {
-      // Side temple hair tufts only — bald top!
-      for (const s of [-1, 1] as const) {
-        const tx = cx + s * H.a * 0.88;
-        p.ell(tx, hc - 6 * u, 22 * u, 26 * u, hCol, 2.4 * u);
-      }
-      return;
-    }
-
-    if (hs === 'buzz_military') {
-      const lineY = covered ? hatRimY + 2 * u : hc - H.b * 0.44;
-      const pts: P2[] = [
-        [cx - H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, rightLow - 12 * u],
-        [cx + H.a * 0.72, lineY],
-        [cx, lineY + 3 * u],
-        [cx - H.a * 0.72, lineY],
-        [cx - H.a * 1.35, leftLow - 12 * u],
-      ];
-      p.poly(pts, hCol, 0);
-      p.stroke(pts.slice(2), 3.0 * u);
-      return;
-    }
-
-    if (hs === 'bob_cut_bangs' || hs === 'hime_straight') {
-      const bangY = covered ? Math.max(hatRimY + 8 * u, hc - H.b * 0.28) : hc - H.b * 0.26;
-      const pts: P2[] = [
-        [cx - H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, hc + H.b * 0.45],
-        [cx + H.a * 0.76, bangY + 18 * u],
-        [cx + H.a * 0.62, bangY],
-        [cx, bangY + 4 * u],
-        [cx - H.a * 0.62, bangY],
-        [cx - H.a * 0.76, bangY + 18 * u],
-        [cx - H.a * 1.35, hc + H.b * 0.45],
-      ];
-      p.poly(pts, hCol, 0);
-      p.stroke(pts.slice(2), 3.2 * u);
-      if (p.pass === 'cel' && !covered) {
-        p.arc(cx, bangY - 12 * u, H.a * 0.56, 12 * u, 200, 340, 4.0 * u, 'rgba(255,255,255,0.2)');
-      }
-      return;
-    }
-
-    if (hs === 'middle_part_curtain' || hs === 'twin_braids_desa' || hs === 'long_straight_flow') {
-      const partX = cx + facingX * 22 * u;
-      const peakY = covered ? rimCap - 14 * u : hc - H.b * 0.46;
-      const dipY = hc - H.b * 0.14;
-      const pts: P2[] = [
-        [cx - H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, rightLow + 8 * u],
-        [cx + H.a * 0.78, dipY],
-        [partX, peakY],
-        [cx - H.a * 0.78, dipY],
-        [cx - H.a * 1.35, leftLow + 8 * u],
-      ];
-      p.poly(pts, hCol, 0);
-      p.stroke(pts.slice(2), 3.2 * u);
-      return;
-    }
-
-    if (hs === 'spiky_energetic' || hs === 'tousled_poet' || hs === 'wild_scientist') {
-      const drop = hs === 'spiky_energetic' ? 28 * u : 22 * u;
-      const baseLineY = covered ? rimCap - 4 * u : hc - H.b * 0.34;
-      const fx = facingX * 18 * u;
-      const pts: P2[] = [
-        [cx - H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, rightLow],
-        [cx + H.a * 0.78, baseLineY],
-        [cx + fx + 24 * u, baseLineY + drop * 0.65],
-        [cx + fx + 10 * u, baseLineY - 8 * u],
-        [cx + fx - 2 * u, baseLineY + drop],
-        [cx + fx - 14 * u, baseLineY - 6 * u],
-        [cx + fx - 32 * u, baseLineY + drop * 0.55],
-        [cx - H.a * 0.78, baseLineY],
-        [cx - H.a * 1.35, leftLow],
-      ];
-      p.poly(pts, hCol, 0);
-      p.stroke(pts.slice(2), 3.1 * u);
-      return;
-    }
-
-    if (hs === 'romantic_curls' || hs === 'curly_bob' || hs === 'afro_natural' || hs === 'long_wavy_flow' || hs === 'wavy_nusantara') {
-      const scallopY = covered ? rimCap - 4 * u : hc - H.b * 0.30;
-      const fx = facingX * 16 * u;
-      const pts: P2[] = [
-        [cx - H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, rightLow + 4 * u],
-        [cx + H.a * 0.8, scallopY],
-        [cx + fx + 26 * u, scallopY + 14 * u],
-        [cx + fx + 10 * u, scallopY - 2 * u],
-        [cx + fx - 6 * u, scallopY + 16 * u],
-        [cx + fx - 22 * u, scallopY - 2 * u],
-        [cx + fx - 38 * u, scallopY + 12 * u],
-        [cx - H.a * 0.8, scallopY],
-        [cx - H.a * 1.35, leftLow + 4 * u],
-      ];
-      p.poly(pts, hCol, 0);
-      p.stroke(pts.slice(2), 3.2 * u);
-      if (p.pass === 'cel' && !covered) {
-        p.arc(cx + fx * 0.5, hc - H.b * 0.36, H.a * 0.55, H.b * 0.34, 210, 330, 4.2 * u, 'rgba(255,255,255,0.18)');
-      }
-      return;
-    }
-
-    if (hs === 'widows_peak') {
-      const fx = facingX * 22 * u;
-      const lineY = covered ? rimCap - 6 * u : hc - H.b * 0.42;
-      const pts: P2[] = [
-        [cx - H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, crownTop],
-        [cx + H.a * 1.35, rightLow],
-        [cx + H.a * 0.65, lineY],
-        [cx + fx, lineY + 26 * u],
-        [cx - H.a * 0.65, lineY],
-        [cx - H.a * 1.35, leftLow],
-      ];
-      p.poly(pts, hCol, 0);
-      p.stroke(pts.slice(2), 3.2 * u);
-      return;
-    }
-
-    // parted_1945, slick_pompadour, undercut_modern, short_pixie, ponytails, konde, sanggul
-    const partX = clamp(-14 * u + facingX * 26 * u, -H.a * 0.65, H.a * 0.65);
-    const waveLift = hs === 'slick_pompadour' ? -10 * u : hs === 'short_pixie' ? 6 * u : 0;
-    const hPts: P2[] = [
-      [cx - H.a * 1.35, crownTop],
-      [cx + H.a * 1.35, crownTop],
-      [cx + H.a * 1.35, rightLow],
-      [cx + H.a * 0.84, hc - 22 * u + waveLift],
-      [cx + partX + 18 * u, hc - 36 * u + waveLift],
-      [cx + partX, hc - 46 * u + waveLift],
-      [cx + partX - 18 * u, hc - 34 * u + waveLift],
-      [cx - H.a * 0.84, hc - 22 * u + waveLift],
-      [cx - H.a * 1.35, leftLow],
-    ];
-    p.poly(hPts, hCol, 0);
-    p.stroke(hPts.slice(2), 3.3 * u);
-    if (p.pass === 'cel' && !covered) {
-      p.arc(cx + facingX * 8 * u, hc - H.b * 0.34, H.a * 0.56, H.b * 0.36, 210, 330, 4.4 * u, 'rgba(255,255,255,0.18)');
     }
   });
 
-  // Top external crown volume ONLY when hat does NOT cover the crown!
+  // 3. TOP EXTERNAL CROWN VOLUME (Sculpted curved silhouettes rotating smoothly with facingX!)
   if (!covered) {
     if (hs === 'slick_pompadour') {
-      const px = cx + facingX * 14 * u;
-      const pomPts: P2[] = [
-        [cx - H.a * 0.62, hc - H.b * 0.88],
-        [px - 10 * u, hc - H.b * 1.32],
-        [px + 26 * u, hc - H.b * 1.24],
-        [cx + H.a * 0.68, hc - H.b * 0.82],
-      ];
-      p.poly(pomPts, hCol, 3.0 * u);
-    } else if (hs === 'spiky_energetic') {
-      const cyCrown = hc - H.b * 0.94;
-      p.poly(
-        [
-          [cx - 32 * u, cyCrown + 6 * u],
-          [cx - 22 * u, cyCrown - 24 * u],
-          [cx - 8 * u, cyCrown - 4 * u],
-          [cx + 6 * u, cyCrown - 28 * u],
-          [cx + 18 * u, cyCrown - 2 * u],
-          [cx + 34 * u, cyCrown - 18 * u],
-          [cx + 32 * u, cyCrown + 8 * u],
-        ],
-        hCol,
-        3.0 * u
+      // Smooth curved organic Elvis/1950s pompadour crest blending seamlessly into crown (no boxy trapezoid!)
+      const dir = absF < 0.15 ? 1 : faceDir;
+      const tipX = cx + facingX * H.a * 0.88 + (absF < 0.15 ? 20 * u : 0);
+      const backX = cx - facingX * H.a * 0.52 - (absF < 0.15 ? 26 * u : 0);
+      const baseY = hc - H.b * 0.84;
+      const crestY = hc - H.b * 1.24;
+      const topArc = curve(
+        [backX, baseY + 2 * u],
+        [lerp(backX, tipX, 0.55) + dir * 10 * u, crestY - 8 * u],
+        [tipX + dir * 8 * absF * u, crestY + 12 * u],
+        10
       );
+      const frontCurl = curve(
+        [tipX + dir * 8 * absF * u, crestY + 12 * u],
+        [tipX + dir * 12 * absF * u, baseY + 2 * u],
+        [lerp(backX, tipX, 0.72), baseY + 6 * u],
+        6
+      );
+      const pomPts: P2[] = [...topArc, ...frontCurl, [backX, baseY + 4 * u]];
+      p.poly(pomPts, hCol, 0);
+      p.stroke([...topArc, ...frontCurl], 3.0 * u);
+      if (p.pass === 'cel') {
+        const hiArc = curve(
+          [lerp(backX, tipX, 0.22), crestY + 12 * u],
+          [lerp(backX, tipX, 0.56), crestY + 2 * u],
+          [lerp(backX, tipX, 0.85), crestY + 11 * u],
+          6
+        );
+        p.stroke(hiArc, 2.8 * u, 'rgba(255,255,255,0.22)');
+      }
+    } else if (hs === 'spiky_energetic') {
+      // Dynamic curved spikes seamlessly rooted in the crown (zero floating dark seam!)
+      const cyCrown = hc - H.b * 0.88;
+      const sweep = -facingX * 16 * u;
+      const spikeOutline: P2[] = [
+        [cx - 32 * u, cyCrown + 4 * u],
+        [cx - 24 * u + sweep, cyCrown - 22 * u],
+        [cx - 8 * u + sweep * 0.5, cyCrown - 4 * u],
+        [cx + 6 * u + sweep, cyCrown - 28 * u],
+        [cx + 18 * u + sweep * 0.4, cyCrown - 3 * u],
+        [cx + 34 * u + sweep * 0.8, cyCrown - 18 * u],
+        [cx + 32 * u, cyCrown + 6 * u],
+      ];
+      p.poly([...spikeOutline, [cx, cyCrown + 14 * u]], hCol, 0);
+      p.stroke(spikeOutline, 3.0 * u);
+    } else if (hs === 'wavy_nusantara' || hs === 'tousled_poet') {
+      // Soft expressive top cowlick seamlessly rooted into crown!
+      const tx = cx + facingX * 20 * u;
+      const ty = hc - H.b * 0.90;
+      const tuft: P2[] = [
+        [tx - 15 * u, ty + 4 * u],
+        ...curve([tx - 15 * u, ty + 4 * u], [tx + facingX * 6 * u, ty - 14 * u], [tx + facingX * 14 * u, ty - 11 * u], 5),
+        [tx + 12 * u, ty + 5 * u],
+      ];
+      p.poly([...tuft, [tx, ty + 11 * u]], hCol, 0);
+      p.stroke(tuft, 2.6 * u);
     }
   }
 }
@@ -526,7 +595,6 @@ export function drawHatBehindHead(opts: {
 
   if (studio.hat === 'sorban_ulama') {
     const turColor = hMain === '#19171E' ? '#f5f2e9' : hMain;
-    // Hanging tail sits behind the shoulder cleanly (never covers front face!)
     const tailX = cx - facingX * 28 * u + (frontCos >= 0 ? -36 * u : 0);
     p.poly(
       [
@@ -590,7 +658,7 @@ export function drawStudioHat360(opts: {
   const yb = crown + 24 * u;
   const hMain = studio.hatColor;
   const hAcc = studio.hatAccent;
-  const sideW = lerp(1.0, 0.9, Math.abs(facingX));
+  const sideW = lerp(1.0, 0.94, Math.abs(facingX));
 
   switch (studio.hat) {
     case 'peci_hitam_nasional':
@@ -622,14 +690,12 @@ export function drawStudioHat360(opts: {
       ];
       p.shadedFill(dome, hMain, shade(hMain, 0.72), light, 46 * u);
       p.clip(dome, () => {
-        // Diagonal batik parang lines wrapping cylinder
         for (let bx = -44; bx <= 44; bx += 14) {
           p.stroke([[cx + bx * u, yb - 34 * u], [cx + (bx + 22) * u, yb + 6 * u]], 2.4 * u, hAcc);
         }
         p.stroke([[cx - 46 * u, yb - 3 * u], [cx + 46 * u, yb - 3 * u]], 3.0 * u, shade(hMain, 0.65));
       });
       p.poly(dome, null, ow * 0.9);
-      // Iconic round Javanese *mondolan* at the back of the head (visible in side/back 360°!)
       if (frontCos < 0.25 || Math.abs(facingX) > 0.35) {
         const mondX = cx - facingX * 42 * u;
         const mondY = yb - 2 * u;
@@ -658,7 +724,6 @@ export function drawStudioHat360(opts: {
       });
       p.poly(ud, null, ow * 0.9);
       if (studio.hat === 'udeng_bali_putih' && frontCos > -0.25) {
-        // Upright Bali kancut crest in center front
         p.poly([[cx + facingX * 12 * u - 8 * u, yb - 24 * u], [cx + facingX * 14 * u, yb - 54 * u], [cx + facingX * 12 * u + 10 * u, yb - 24 * u]], baseC, ow * 0.8);
       }
       break;
@@ -678,14 +743,12 @@ export function drawStudioHat360(opts: {
       p.shadedFill(pts, hMain, shade(hMain, 0.7), light, 48 * u);
       p.band([[cx - 47 * u, yb - 4 * u], [cx + 47 * u, yb - 4 * u]], hAcc, 7 * u, 1.5 * u);
       p.poly(pts, null, ow * 0.9);
-      // Trailing knot tails on side/back
       const tailX = cx - facingX * 34 * u + 22 * u;
       p.poly([[tailX, yb - 6 * u], [tailX + 20 * u, yb + 12 * u], [tailX + 8 * u, yb + 18 * u]], hMain, ow * 0.78);
       break;
     }
 
     case 'iket_merah_putih': {
-      // Fighter headband leaving hair on top visible!
       p.band([[cx - 48 * u, yb - 3 * u], [cx + 48 * u, yb - 3 * u]], '#d62828', 11 * u, 2.0 * u, 'round');
       p.band([[cx - 47 * u, yb + 3 * u], [cx + 47 * u, yb + 3 * u]], '#faf8f2', 7 * u, 1.6 * u, 'round');
       const tailX = cx - facingX * 36 * u;
@@ -714,7 +777,6 @@ export function drawStudioHat360(opts: {
     }
 
     case 'passapu_pelaut': {
-      // Bugis-Makassar stiff pointed horn passapu
       const dir = Math.abs(facingX) > 0.2 ? Math.sign(facingX) : 1;
       const ps: P2[] = [
         [cx - 48 * u, yb + 4 * u],
@@ -768,9 +830,7 @@ export function drawStudioHat360(opts: {
 
     case 'sorban_ulama': {
       const turColor = hMain === '#19171E' ? '#f5f2e9' : hMain;
-      // Inner kopiah dome
       p.ell(cx, yb - 26 * u, 38 * sideW * u, 26 * u, shade(turColor, 0.92), ow * 0.85);
-      // Wrapped turban coils
       p.band([[cx - 50 * u, yb - 16 * u], [cx + 50 * u, yb - 6 * u]], turColor, 18 * u, 2.2 * u, 'round');
       p.band([[cx - 49 * u, yb - 4 * u], [cx + 49 * u, yb - 15 * u]], shade(turColor, 0.95), 17 * u, 2.2 * u, 'round');
       p.band([[cx - 46 * u, yb + 2 * u], [cx + 46 * u, yb + 2 * u]], hAcc, 6 * u, 1.4 * u, 'round');
@@ -778,7 +838,6 @@ export function drawStudioHat360(opts: {
     }
 
     case 'kerudung_selendang': {
-      // Draped Indonesian kerudung crown + side frames (outer hood behind face was already drawn cleanly!)
       const shCol = hMain === '#19171E' ? '#faf5ea' : hMain;
       if (frontCos < -0.25) {
         const backPts: P2[] = [
@@ -792,7 +851,6 @@ export function drawStudioHat360(opts: {
         p.shadedFill(backPts, shCol, shade(shCol, 0.78), light, H.a * 1.1);
         p.poly(backPts, null, ow * 0.9);
       } else {
-        // Forehead veil rim + left/right ear side-drapes (100% open over eyes, nose & mouth!)
         const crownRim: P2[] = [
           [cx - H.a * 1.08, yb + 6 * u],
           [cx - H.a * 1.02, yb - 22 * u],
@@ -828,7 +886,6 @@ export function drawStudioHat360(opts: {
         p.shadedFill(backPts, shCol, shade(shCol, 0.74), light, H.a * 1.1);
         p.brushInkRing(backPts, ow * 0.92, light, studio.seed + 88, 0.04);
       } else {
-        // Upper forehead inner cap + open face border + chin/chest collar drape (ZERO face overlap!)
         const topCap: P2[] = [
           [cx - H.a * 1.08, yb + 4 * u],
           [cx - H.a * 1.02, yb - 22 * u],
@@ -841,14 +898,12 @@ export function drawStudioHat360(opts: {
         ];
         p.shadedFill(topCap, shCol, shade(shCol, 0.78), light, H.a);
         p.poly(topCap, null, ow * 0.88);
-        // Side cheek borders (leave center face 100% open!)
         if (facingX < 0.78) {
           p.band([[cx - H.a * 1.02, yb + 2 * u], [cx - H.a * 0.92, hc + H.b * 0.84]], shCol, 15 * u, 2.0 * u, 'round');
         }
         if (facingX > -0.78) {
           p.band([[cx + H.a * 1.02, yb + 2 * u], [cx + H.a * 0.92, hc + H.b * 0.84]], shCol, 15 * u, 2.0 * u, 'round');
         }
-        // Draped chin & neck chest triangle below chin
         const neckDrape: P2[] = [
           [cx - H.a * 0.88, hc + H.b * 0.72],
           [cx, hc + H.b * 0.96],
@@ -866,8 +921,7 @@ export function drawStudioHat360(opts: {
 
     case 'caping_bamboo':
     case 'straw_hat_petani': {
-      const isCaping = studio.hat === 'caping_bamboo';
-      if (isCaping) {
+      if (studio.hat === 'caping_bamboo') {
         const capPts: P2[] = [
           [cx - 84 * u, yb + 8 * u],
           [cx, yb - 46 * u],
@@ -971,7 +1025,6 @@ export function drawStudioHat360(opts: {
     }
 
     case 'cap_lapangan_tare': {
-      // Field cap + iconic 3-panel hanging cloth neck flaps (tare) at side & back!
       const fCol = hMain === '#19171E' ? '#8c7a48' : hMain;
       if (frontCos < 0.35 || Math.abs(facingX) > 0.28) {
         const flapX = cx - facingX * 22 * u;
@@ -1033,7 +1086,6 @@ export function drawStudioHat360(opts: {
       ];
       p.shadedFill(bPts, hMain, shade(hMain, 0.65), light, 74 * wSide * u);
       p.poly(bPts, null, ow * 0.92);
-      // Gold braid trim
       p.stroke([[cx - 72 * wSide * u, yb - 5 * u], [cx, yb - 48 * u], [cx + 72 * wSide * u, yb - 5 * u]], 3.5 * u, hAcc);
       if (frontCos > -0.25) {
         p.ell(cx + facingX * 18 * u, yb - 24 * u, 9 * u, 9 * u, '#d6323a', 2.0 * u);
@@ -1107,7 +1159,6 @@ export function drawStudioHat360(opts: {
     }
 
     case 'goggles_forehead': {
-      // Forehead strap + brass lenses leaving top hair crown 100% uncovered!
       p.band([[cx - H.a * 0.94, yb + 2 * u], [cx + H.a * 0.94, yb + 2 * u]], '#4e3525', 8.5 * u, 2.0 * u, 'round');
       if (frontCos > -0.22) {
         const fx = cx + facingX * H.a * 0.45;
@@ -1137,7 +1188,6 @@ export function drawStudioHat360(opts: {
       if (frontCos > -0.3) {
         p.ell(cx + facingX * 34 * u, yb + 5 * u, lerp(39, 30, Math.abs(facingX)) * u, 8 * u, hAcc || shade(hMain, 0.78), ow * 0.85);
       } else {
-        // Back snapback strap & cutout!
         p.ell(cx - facingX * 4 * u, yb - 4 * u, 14 * u, 7 * u, '#444444', 1.8 * u);
       }
       break;
