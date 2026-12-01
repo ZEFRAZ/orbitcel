@@ -457,6 +457,11 @@ function drawStudioHeadFull(
       springLagPx: kin.springLagPx,
       plesterPipi: studio.plesterPipi,
       tahiLalat: studio.tahiLalat,
+      keriputUsia: studio.keriputUsia,
+      kantungMata: studio.kantungMata,
+      bintikStubble: studio.bintikStubble,
+      buluMata: studio.buluMata,
+      pipiGembung: studio.pipiGembung,
     });
   }
 

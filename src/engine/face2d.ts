@@ -38,8 +38,8 @@ export function drawCylindricalEars(opts: {
   const absF = Math.abs(facingX);
   const earY = cy + 4.5 * u;
   const baseRy = 11.6 * u;
-  // Smooth continuous side-profile ear zone (zero abrupt pop!)
-  const isSideProfileZone = absF > 0.64 && frontCos > -0.28;
+  // Smooth continuous side-profile ear zone (stays solid past ±100° even during idle head sway!)
+  const isSideProfileZone = absF > 0.64 && frontCos > -0.36;
 
   for (const phiDeg of [90, -90] as const) {
     const rel = rad(phiDeg) - yawRad;
@@ -111,6 +111,11 @@ export interface FaceDrawOptions {
   springLagPx?: number;
   plesterPipi?: boolean;
   tahiLalat?: boolean;
+  keriputUsia?: boolean;
+  kantungMata?: boolean;
+  bintikStubble?: boolean;
+  buluMata?: boolean;
+  pipiGembung?: boolean;
 }
 
 /**
@@ -138,13 +143,18 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
     springLagPx = 0,
     plesterPipi = false,
     tahiLalat = false,
+    keriputUsia = false,
+    kantungMata = false,
+    bintikStubble = false,
+    buluMata = false,
+    pipiGembung = false,
   } = opts;
   if (p.pass === 'depth') return;
 
   const yawRad = rad(yawDeg);
   const cosY = Math.cos(yawRad);
   const sinY = Math.sin(yawRad);
-  if (cosY < -0.18) return;
+  if (cosY < -0.36) return;
 
   const facingX = -sinY;
   const compress = clamp(cosY * 1.12 + 0.14, 0.28, 1.0);
@@ -166,7 +176,8 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
   const gy = -expr.gazeY * 3.2 * u;
 
   g.save();
-  const edgeFade = clamp((cosY + 0.18) / 0.28, 0, 1);
+  // Keep full 100% solid alpha through true ±90° side profile (and idle ±8° head sway), fading smoothly from 100°..111°!
+  const edgeFade = clamp((cosY + 0.36) / 0.18, 0, 1);
   g.globalAlpha *= edgeFade;
 
   // 1. CHEEK BLUSH + OPTIONAL PLESTER PIPI (BAND-AID) & TAHI LALAT (BEAUTY MARK)
@@ -211,6 +222,68 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
     p.dot(rightEyeX + 2.5 * u * compress, eyeY + 18 * u, 2.7 * u, p.ink);
   }
 
+  // Optional Dimas-style tired cheek stubble dots (`bintikStubble`)
+  if (bintikStubble && !isLineart) {
+    const dotCol = shade(skinColor, 0.44);
+    const drawCluster = (bx: number) => {
+      const pts: Array<[number, number]> = [
+        [-6, 17], [0, 15], [5, 19], [-3, 22], [3, 23],
+      ];
+      for (const [dx, dy] of pts) {
+        p.dot(bx + dx * u * compress, eyeY + dy * u, 1.35 * u, dotCol);
+      }
+    };
+    if (showLeftEye) drawCluster(leftEyeX - 5 * u * compress);
+    if (showRightEye) drawCluster(rightEyeX + 5 * u * compress);
+  }
+
+  // Optional Elder crow's-feet & smile laugh lines (`keriputUsia` — Mbah Karto, Pak Haji, Oma Lily!)
+  if (keriputUsia) {
+    const wrCol = shade(skinColor, 0.52);
+    if (showLeftEye) {
+      const lx = leftEyeX - 13 * u * compress;
+      p.stroke([[lx, eyeY - 1 * u], [lx - 6 * u * compress, eyeY - 3.5 * u]], 1.6 * u, wrCol);
+      p.stroke([[lx, eyeY + 2 * u], [lx - 6 * u * compress, eyeY + 4.5 * u]], 1.6 * u, wrCol);
+    }
+    if (showRightEye) {
+      const rx = rightEyeX + 13 * u * compress;
+      p.stroke([[rx, eyeY - 1 * u], [rx + 6 * u * compress, eyeY - 3.5 * u]], 1.6 * u, wrCol);
+      p.stroke([[rx, eyeY + 2 * u], [rx + 6 * u * compress, eyeY + 4.5 * u]], 1.6 * u, wrCol);
+    }
+    if (beard === 'none') {
+      const mx = faceX;
+      p.arc(mx - 15 * u * compress, mouthY + 1 * u, 5 * u * compress, 8 * u, 120, 240, 1.6 * u, wrCol);
+      p.arc(mx + 15 * u * compress, mouthY + 1 * u, 5 * u * compress, 8 * u, -60, 60, 1.6 * u, wrCol);
+    }
+  }
+
+  // Optional comedic puffed cheeks (`pipiGembung` — Pak Hansip pout!)
+  if (pipiGembung) {
+    const puffCol = shade(skinColor, 0.62);
+    if (showLeftEye) {
+      if (!isLineart) {
+        g.save();
+        g.fillStyle = 'rgba(232, 118, 110, 0.30)';
+        g.beginPath();
+        g.ellipse(leftEyeX - 9 * u * compress, mouthY - 2 * u, 11 * u * compress, 9 * u, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+      p.arc(leftEyeX - 12 * u * compress, mouthY - 1 * u, 7.5 * u * compress, 9.5 * u, 110, 250, 2.3 * u, puffCol);
+    }
+    if (showRightEye) {
+      if (!isLineart) {
+        g.save();
+        g.fillStyle = 'rgba(232, 118, 110, 0.30)';
+        g.beginPath();
+        g.ellipse(rightEyeX + 9 * u * compress, mouthY - 2 * u, 11 * u * compress, 9 * u, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+      p.arc(rightEyeX + 12 * u * compress, mouthY - 1 * u, 7.5 * u * compress, 9.5 * u, -70, 70, 2.3 * u, puffCol);
+    }
+  }
+
   // 2. WHITE-SCLERA STUDIO EYES (Refined horizontal aspect in side profile so eyes stay appealing!)
   const drawEye = (ex: number, side: -1 | 1, isNear: boolean) => {
     const fScale = isNear ? clamp(compress * 1.18, 0.76, 1.0) : clamp(compress * 0.9, 0.48, 1.0);
@@ -251,6 +324,16 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
     const ry = (kind === 'wide' ? 12.6 : kind === 'half' ? 8.2 : 9.8) * u * openK;
 
     p.ell(ex, eyeY, rx, ry, WHITE, 2.8 * u);
+    // Optional feminine outer curved eyelashes (`buluMata`)
+    if (buluMata && openK > 0.45) {
+      const lashX = ex + side * rx * 0.85;
+      p.stroke([[lashX, eyeY - ry * 0.35], [lashX + side * 4.5 * u * fScale, eyeY - ry * 0.72]], 2.1 * u);
+      p.stroke([[lashX + side * 0.5 * u, eyeY - ry * 0.02], [lashX + side * 5.0 * u * fScale, eyeY - ry * 0.25]], 1.9 * u);
+    }
+    // Optional Dimas-style under-eye tired bags (`kantungMata`)
+    if (kantungMata) {
+      p.arc(ex, eyeY + ry + 2.2 * u, rx * 0.88, 3.6 * u, 16, 164, 1.9 * u, shade(skinColor, 0.55));
+    }
     const pr = (kind === 'wide' ? 3.5 : 4.8) * u;
     const px = ex + gx * fScale;
     const py = eyeY + gy;

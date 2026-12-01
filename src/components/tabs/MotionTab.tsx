@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { EXPRESSION_PRESETS, MOTION_CLIPS } from '../../data/presets';
 import {
   AnimationCadence,
@@ -6,10 +6,14 @@ import {
   ExpressionPresetId,
   ExpressionState,
   MotionClipId,
+  MotionClipMeta,
   StudioCostumeState,
   TimelineState,
 } from '../../types/workbench';
 import { VisualTileGrid, renderMotionThumb } from '../VisualPicker';
+
+type MotionCategoryFilter = 'Semua' | MotionClipMeta['category'];
+const CATEGORY_FILTERS: MotionCategoryFilter[] = ['Semua', 'Dasar', 'Akting', 'Aktivitas', 'Aksi'];
 
 interface MotionTabProps {
   timeline: TimelineState;
@@ -39,13 +43,15 @@ export const MotionTab: React.FC<MotionTabProps> = ({
   onExpressionPreset,
   onStudioChange,
 }) => {
+  const [catFilter, setCatFilter] = useState<MotionCategoryFilter>('Semua');
+
   const motionOptions = useMemo(
     () =>
-      MOTION_CLIPS.map((c) => ({
+      MOTION_CLIPS.filter((c) => catFilter === 'Semua' || c.category === catFilter).map((c) => ({
         id: c.id,
         label: c.label.replace(' (Idle)', ''),
       })),
-    []
+    [catFilter]
   );
 
   return (
@@ -61,7 +67,7 @@ export const MotionTab: React.FC<MotionTabProps> = ({
             className={`choice-chip ${timeline.mode === 'preset' ? 'active' : ''}`}
             onClick={() => onTimelineChange({ mode: 'preset', currentFrame: 0 })}
           >
-            Gerakan Preset (12)
+            Gerakan Preset ({MOTION_CLIPS.length})
           </button>
           <button
             type="button"
@@ -75,8 +81,21 @@ export const MotionTab: React.FC<MotionTabProps> = ({
 
       <div className="section-block">
         <div className="section-heading">
-          <span>Pilih Gerakan Visual (12 Klip)</span>
+          <span>Pilih Gerakan Visual ({motionOptions.length} Klip)</span>
           <span className="tabular">{timeline.cadence} FPS</span>
+        </div>
+        <div className="chip-wrap" style={{ marginBottom: 6 }}>
+          {CATEGORY_FILTERS.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              className={`choice-chip ${catFilter === cat ? 'active' : ''}`}
+              style={{ padding: '2px 8px', fontSize: 10.5 }}
+              onClick={() => setCatFilter(cat)}
+            >
+              {cat}
+            </button>
+          ))}
         </div>
         <VisualTileGrid
           options={motionOptions}

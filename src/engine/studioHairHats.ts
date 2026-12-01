@@ -939,8 +939,9 @@ export function drawStudioHat360(opts: {
         p.ell(cx - facingX * 10 * u, yb - 4 * u, 13 * u, 6.2 * u, '#2a2a2e', 1.8 * u);
       }
 
-      // Iconic yellow rectangular "HANSIP" emblem badge on front crown!
+      // Iconic yellow rectangular emblem badge on front crown (customizable via studio.hatText, defaults to "HANSIP"!)
       if (frontCos > 0.08) {
+        const badgeLabel = (studio.hatText?.trim() || 'HANSIP').toUpperCase().slice(0, 8);
         const bx = cx + facingX * 30 * u;
         const by = yb - 20 * u;
         const bw = 27 * clamp(frontCos, 0.35, 1) * u;
@@ -948,14 +949,15 @@ export function drawStudioHat360(opts: {
         p.poly(rrect(bx - bw, by - bh, bx + bw, by + bh, 2.5 * u), badgeCol, 2.2 * u);
         if (p.pass !== 'depth' && p.pass !== 'lineart' && frontCos > 0.25) {
           const g = p.g;
+          const fontPx = Math.round((badgeLabel.length > 6 ? 9.8 : 12.0) * u);
           g.save();
           g.translate(bx, by + 0.5 * u);
           g.scale(clamp(frontCos, 0.35, 1), 1);
           g.fillStyle = '#1b1820';
-          g.font = `900 ${Math.round(12.2 * u)}px "Arial Black", "Segoe UI", sans-serif`;
+          g.font = `900 ${fontPx}px "Arial Black", "Segoe UI", sans-serif`;
           g.textAlign = 'center';
           g.textBaseline = 'middle';
-          g.fillText('HANSIP', 0, 0);
+          g.fillText(badgeLabel, 0, 0);
           g.restore();
         }
       }

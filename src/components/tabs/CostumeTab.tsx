@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Box, Upload } from 'lucide-react';
+import { Box, Download, Plus, Trash2, Upload } from 'lucide-react';
 import { clearCustomGlbFromIndexedDb, saveCustomGlbToIndexedDb } from '../../engine/glbStorage';
 import {
   BEARD_OPTIONS,
@@ -26,6 +26,7 @@ import {
   PropCustomizationState,
   PropId,
   ProportionState,
+  SavedCastEntry,
   StudioBeardKind,
   StudioBodyShape,
   StudioBottomKind,
@@ -69,11 +70,17 @@ interface CostumeTabProps {
   proportions: ProportionState;
   propCustom: PropCustomizationState;
   style: StyleState;
+  savedCast: SavedCastEntry[];
   onStudioChange: (patch: Partial<StudioCostumeState>) => void;
   onProportionsChange: (patch: Partial<ProportionState>) => void;
   onPropCustomChange: (patch: Partial<PropCustomizationState>) => void;
   onSelectStudioPreset: (presetId: StudioPresetId) => void;
   onStyleChange: (patch: Partial<StyleState>) => void;
+  onSaveToLibrary: () => void;
+  onLoadFromLibrary: (id: string) => void;
+  onDeleteFromLibrary: (id: string) => void;
+  onExportCastBundle: () => void;
+  onImportCastBundle: (file: File) => void;
 }
 
 const FILTER_PILLS: Array<{ id: WardrobeFilter; label: string }> = [
@@ -93,14 +100,21 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
   proportions,
   propCustom,
   style,
+  savedCast,
   onStudioChange,
   onProportionsChange,
   onPropCustomChange,
   onSelectStudioPreset,
   onStyleChange,
+  onSaveToLibrary,
+  onLoadFromLibrary,
+  onDeleteFromLibrary,
+  onExportCastBundle,
+  onImportCastBundle,
 }) => {
   const customPropInputRef = useRef<HTMLInputElement>(null);
   const customGlbInputRef = useRef<HTMLInputElement>(null);
+  const castImportInputRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<WardrobeFilter>('hair_hat');
 
   const presetOptions = useMemo(
@@ -187,21 +201,117 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
         ))}
       </div>
 
-      {/* 1. 28 VISUAL STUDIO CAST PRESETS */}
+      {/* 1. CUSTOM CAST LIBRARY + 28 VISUAL STUDIO CAST PRESETS */}
       {filter === 'cast' && (
-        <div className="section-block">
-          <div className="section-heading">
-            <span>Preset Cast Animasi Studio</span>
-            <span className="tabular">{presetOptions.length} KARAKTER</span>
+        <>
+          <div className="joint-group">
+            <div className="joint-group-title">
+              <span>Cast Kustom Saya ({savedCast.length})</span>
+              <div style={{ display: 'flex', gap: 4 }}>
+                <button type="button" className="btn btn-sm btn-primary" onClick={onSaveToLibrary}>
+                  <Plus size={12} />
+                  Simpan Ini
+                </button>
+              </div>
+            </div>
+            <input
+              ref={castImportInputRef}
+              type="file"
+              accept="application/json,.json"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) {
+                  onImportCastBundle(f);
+                  e.target.value = '';
+                }
+              }}
+            />
+            {savedCast.length === 0 ? (
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                Simpan karakter buatanmu di sini agar bisa gonta-ganti pemeran satu episode dalam 1 klik.
+              </div>
+            ) : (
+              <div className="visual-tile-grid cols-3">
+                {savedCast.map((entry) => (
+                  <div key={entry.id} style={{ position: 'relative' }}>
+                    <button
+                      type="button"
+                      className="visual-tile"
+                      style={{ width: '100%' }}
+                      onClick={() => onLoadFromLibrary(entry.id)}
+                      title={`Muat ${entry.name}`}
+                    >
+                      <div className="visual-tile-art">
+                        {renderPresetThumb(entry.state.studio)}
+                      </div>
+                      <span className="visual-tile-label">{entry.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Hapus ${entry.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteFromLibrary(entry.id);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        top: 3,
+                        right: 3,
+                        width: 18,
+                        height: 18,
+                        borderRadius: 4,
+                        border: 'none',
+                        background: 'rgba(20,16,22,0.78)',
+                        color: '#f08080',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      <Trash2 size={10} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="control-grid-2" style={{ marginTop: 4 }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={savedCast.length === 0}
+                onClick={onExportCastBundle}
+              >
+                <Download size={12} />
+                Ekspor Koleksi (.json)
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => castImportInputRef.current?.click()}
+              >
+                <Upload size={12} />
+                Impor Koleksi (.json)
+              </button>
+            </div>
           </div>
-          <VisualTileGrid
-            options={presetOptions}
-            value={studio.presetId}
-            columns={3}
-            renderThumb={(id) => renderPresetThumb(STUDIO_CAST_PRESETS[id].spec)}
-            onChange={onSelectStudioPreset}
-          />
-        </div>
+
+          <div className="section-block">
+            <div className="section-heading">
+              <span>Preset Cast Animasi Studio</span>
+              <span className="tabular">{presetOptions.length} KARAKTER</span>
+            </div>
+            <VisualTileGrid
+              options={presetOptions}
+              value={studio.presetId}
+              columns={3}
+              renderThumb={(id) => renderPresetThumb(STUDIO_CAST_PRESETS[id].spec)}
+              onChange={onSelectStudioPreset}
+            />
+          </div>
+        </>
       )}
 
       {/* 2. VISUAL HEAD SHAPE (9), HAIR 360° (24) & HATS (30) */}
@@ -265,6 +375,22 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
             activeThumb={renderHatThumb(studio.hat, studio.hatColor, studio.hatAccent)}
             defaultOpen
           >
+            {studio.hat === 'topi_hansip' && (
+              <div style={{ marginBottom: 8 }}>
+                <div className="field-label">
+                  <span>Teks Emblem Topi (maks. 8 huruf)</span>
+                </div>
+                <input
+                  type="text"
+                  className="char-name-input"
+                  style={{ fontSize: 12, padding: '5px 8px' }}
+                  maxLength={8}
+                  placeholder="HANSIP"
+                  value={studio.hatText ?? ''}
+                  onChange={(e) => onStudioChange({ hatText: e.target.value })}
+                />
+              </div>
+            )}
             <VisualTileGrid
               options={HAT_OPTIONS}
               value={studio.hat}
@@ -360,17 +486,47 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
             />
           </VisualAccordion>
 
-          <div className="control-grid-2">
-            <ToggleItem
-              label="Plester pipi"
-              checked={Boolean(studio.plesterPipi)}
-              onToggle={() => onStudioChange({ plesterPipi: !studio.plesterPipi })}
-            />
-            <ToggleItem
-              label="Tahi lalat"
-              checked={Boolean(studio.tahiLalat)}
-              onToggle={() => onStudioChange({ tahiLalat: !studio.tahiLalat })}
-            />
+          <div className="joint-group">
+            <div className="joint-group-title">
+              <span>Detail Wajah Kartun Studio (7)</span>
+            </div>
+            <div className="control-grid-2">
+              <ToggleItem
+                label="Keriput usia"
+                checked={Boolean(studio.keriputUsia)}
+                onToggle={() => onStudioChange({ keriputUsia: !studio.keriputUsia })}
+              />
+              <ToggleItem
+                label="Kantung mata"
+                checked={Boolean(studio.kantungMata)}
+                onToggle={() => onStudioChange({ kantungMata: !studio.kantungMata })}
+              />
+              <ToggleItem
+                label="Bintik janggut"
+                checked={Boolean(studio.bintikStubble)}
+                onToggle={() => onStudioChange({ bintikStubble: !studio.bintikStubble })}
+              />
+              <ToggleItem
+                label="Bulu mata"
+                checked={Boolean(studio.buluMata)}
+                onToggle={() => onStudioChange({ buluMata: !studio.buluMata })}
+              />
+              <ToggleItem
+                label="Pipi gembung"
+                checked={Boolean(studio.pipiGembung)}
+                onToggle={() => onStudioChange({ pipiGembung: !studio.pipiGembung })}
+              />
+              <ToggleItem
+                label="Plester pipi"
+                checked={Boolean(studio.plesterPipi)}
+                onToggle={() => onStudioChange({ plesterPipi: !studio.plesterPipi })}
+              />
+              <ToggleItem
+                label="Tahi lalat"
+                checked={Boolean(studio.tahiLalat)}
+                onToggle={() => onStudioChange({ tahiLalat: !studio.tahiLalat })}
+              />
+            </div>
           </div>
         </>
       )}
@@ -411,6 +567,21 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               />
               <span>Sepatu</span>
             </label>
+          </div>
+
+          <div className="section-block" style={{ marginTop: 2 }}>
+            <div className="field-label">
+              <span>Teks Dada Baju Custom (opsional, maks. 10 huruf)</span>
+            </div>
+            <input
+              type="text"
+              className="char-name-input"
+              style={{ fontSize: 12, padding: '5px 8px' }}
+              maxLength={10}
+              placeholder="Contoh: BISING, RT 07, BOSS..."
+              value={studio.chestText ?? ''}
+              onChange={(e) => onStudioChange({ chestText: e.target.value })}
+            />
           </div>
 
           <VisualAccordion
@@ -544,6 +715,12 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
                 Vector 2D Klasik
               </button>
             </div>
+
+            <ToggleItem
+              label="Auto-pose tangan saat pegang prop (Idle)"
+              checked={propCustom.autoPropPose !== false}
+              onToggle={() => onPropCustomChange({ autoPropPose: propCustom.autoPropPose === false })}
+            />
 
             <VisualAccordion
               title="Pilih Objek 3D / Prop"

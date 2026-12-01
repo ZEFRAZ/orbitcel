@@ -300,6 +300,13 @@ export interface StudioCostumeState {
   selempangHansip?: boolean;
   plesterPipi?: boolean;
   tahiLalat?: boolean;
+  keriputUsia?: boolean;
+  kantungMata?: boolean;
+  bintikStubble?: boolean;
+  buluMata?: boolean;
+  pipiGembung?: boolean;
+  chestText?: string;
+  hatText?: string;
   capeColor: string;
   prop: PropId;
   mannequinMode: boolean;
@@ -334,6 +341,7 @@ export interface PropCustomizationState {
   scale: number; // 0.4 to 2.2
   flipX: boolean;
   layerOrder: 'auto' | 'front' | 'back';
+  autoPropPose?: boolean;
   customImageDataUrl: string | null;
   customImageName: string | null;
   customGlbUrl: string | null;
@@ -367,7 +375,13 @@ export type MotionClipId =
   | 'phone-call'
   | 'writing'
   | 'sword-slash'
-  | 'jump';
+  | 'jump'
+  | 'point-accuse'
+  | 'shock-recoil'
+  | 'scratch-head'
+  | 'hands-on-hips'
+  | 'whisper-lean'
+  | 'laugh-hard';
 
 export type ExpressionPresetId =
   | 'neutral'
@@ -548,7 +562,7 @@ export interface SavedCastEntry {
 export interface MotionClipMeta {
   id: MotionClipId;
   label: string;
-  category: 'Dasar' | 'Aktivitas' | 'Aksi';
+  category: 'Dasar' | 'Aktivitas' | 'Aksi' | 'Akting';
   totalFrames: number;
   defaultProp: Exclude<PropId, 'auto'>;
   recommendedExpression?: ExpressionPresetId;

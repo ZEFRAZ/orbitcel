@@ -797,6 +797,66 @@ export const App: React.FC = () => {
     [savedCast, showToast]
   );
 
+  const handleExportCastBundle = useCallback(() => {
+    if (savedCast.length === 0) return;
+    const bundle = {
+      app: 'ORBITCEL',
+      type: 'cast-collection',
+      version: '6.0',
+      exportedAt: new Date().toISOString(),
+      entries: savedCast,
+    };
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `orbitcel_cast_koleksi_${savedCast.length}karakter.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+    showToast(`Koleksi ${savedCast.length} karakter diekspor (.json)`);
+  }, [savedCast, showToast]);
+
+  const handleImportCastBundle = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text) as { entries?: SavedCastEntry[]; studio?: unknown; characterName?: string };
+        let imported: SavedCastEntry[] = [];
+        if (Array.isArray(parsed.entries)) {
+          imported = parsed.entries
+            .filter((e) => e && typeof e.name === 'string' && e.state)
+            .map((e, idx) => ({
+              id: `cast-${Date.now()}-${idx}`,
+              name: e.name,
+              subtitle: e.subtitle || 'Animasi Studio · 360°',
+              savedAt: e.savedAt || new Date().toISOString(),
+              state: normalizeWorkbenchState(e.state),
+            }));
+        } else if (parsed.studio) {
+          const st = normalizeWorkbenchState(parsed);
+          imported = [
+            {
+              id: `cast-${Date.now()}`,
+              name: st.characterName || file.name.replace(/\.json$/i, ''),
+              subtitle: st.characterSubtitle || 'Animasi Studio · 360°',
+              savedAt: new Date().toISOString(),
+              state: st,
+            },
+          ];
+        }
+        if (imported.length === 0) {
+          throw new Error('Tidak ada karakter valid di file JSON ini.');
+        }
+        const merged = [...imported, ...savedCast].slice(0, 32);
+        persistCastLibrary(merged);
+        showToast(`${imported.length} karakter berhasil diimpor ke Cast Kustom!`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Gagal mengimpor koleksi cast JSON');
+      }
+    },
+    [savedCast, showToast]
+  );
+
   const handleExportPng = useCallback(() => {
     engineRef.current?.exportSinglePng(state.exportSettings);
     showToast('PNG frame aktif (+Prop 3D) berhasil diekspor');
@@ -815,6 +875,11 @@ export const App: React.FC = () => {
   const handleExportMultiAngleAtlas = useCallback(async () => {
     await engineRef.current?.exportMultiAngleAtlas(state.exportSettings);
     showToast('Atlas 360° (8 Sudut × N Frame) + manifest JSON berhasil diekspor');
+  }, [state.exportSettings, showToast]);
+
+  const handleExportLipSyncSheet = useCallback(async () => {
+    await engineRef.current?.exportLipSyncSheet(state.exportSettings);
+    showToast('Sheet Lip-Sync (6 Bentuk Mulut M/A/I/U/E/O + JSON) berhasil diekspor');
   }, [state.exportSettings, showToast]);
 
   const handleExportVideo = useCallback(async () => {
@@ -907,6 +972,7 @@ export const App: React.FC = () => {
           onExportTurnaround={handleExportTurnaround}
           onExportSpriteSheet={handleExportSpriteSheet}
           onExportMultiAngleAtlas={handleExportMultiAngleAtlas}
+          onExportLipSyncSheet={handleExportLipSyncSheet}
           onExportVideo={handleExportVideo}
           onSavePresetJson={handleSavePresetJson}
           onCopyRemotionSpec={handleCopyRemotionSpec}
@@ -917,6 +983,8 @@ export const App: React.FC = () => {
           onSaveToLibrary={handleSaveToLibrary}
           onLoadFromLibrary={handleLoadFromLibrary}
           onDeleteFromLibrary={handleDeleteFromLibrary}
+          onExportCastBundle={handleExportCastBundle}
+          onImportCastBundle={handleImportCastBundle}
         />
       </main>
 

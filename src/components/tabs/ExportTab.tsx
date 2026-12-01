@@ -9,6 +9,7 @@ import {
   Image,
   LayoutGrid,
   Link2,
+  MessageSquare,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ interface ExportTabProps {
   onExportTurnaround: () => void;
   onExportSpriteSheet: () => void;
   onExportMultiAngleAtlas: () => void;
+  onExportLipSyncSheet: () => void;
   onExportVideo: () => void;
   onSavePresetJson: () => void;
   onCopyRemotionSpec: () => void;
@@ -60,6 +62,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
   onExportTurnaround,
   onExportSpriteSheet,
   onExportMultiAngleAtlas,
+  onExportLipSyncSheet,
   onExportVideo,
   onSavePresetJson,
   onCopyRemotionSpec,
@@ -301,10 +304,25 @@ export const ExportTab: React.FC<ExportTabProps> = ({
           </div>
           <LayoutGrid size={18} style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
         </button>
+
+        <button
+          type="button"
+          className="export-action-btn"
+          disabled={isRecording}
+          onClick={onExportLipSyncSheet}
+        >
+          <div>
+            <div className="export-meta-title">Unduh Sheet Lip-Sync (6 Bentuk Mulut + JSON)</div>
+            <div className="export-meta-sub">
+              6 viseme M / A / I / U / E / O transparan siap pasang di Remotion / CapCut / AE
+            </div>
+          </div>
+          <MessageSquare size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+        </button>
       </div>
 
       <div className="joint-group">
-        <div className="joint-group-title">Rekam Video WebM (Hingga 60 FPS)</div>
+        <div className="joint-group-title">Rekam Video WebM {settings.transparentBg ? '(Alpha Transparan)' : '(Solid)'}</div>
         <div className="control-grid-2">
           <button
             type="button"
@@ -348,7 +366,8 @@ export const ExportTab: React.FC<ExportTabProps> = ({
             <div className="export-meta-sub">
               {settings.videoMode === 'turntable'
                 ? 'Rotasi 360° penuh sambil beranimasi'
-                : 'Satu siklus penuh animasi aktif'}
+                : 'Satu siklus penuh animasi aktif'}{' '}
+              · {settings.transparentBg ? 'Alpha VP9 transparan' : 'Latar solid'}
             </div>
           </div>
           <Clapperboard size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />

@@ -59,6 +59,7 @@ interface InspectorPanelProps {
   onExportTurnaround: () => void;
   onExportSpriteSheet: () => void;
   onExportMultiAngleAtlas: () => void;
+  onExportLipSyncSheet: () => void;
   onExportVideo: () => void;
   onSavePresetJson: () => void;
   onCopyRemotionSpec: () => void;
@@ -69,6 +70,8 @@ interface InspectorPanelProps {
   onSaveToLibrary: () => void;
   onLoadFromLibrary: (id: string) => void;
   onDeleteFromLibrary: (id: string) => void;
+  onExportCastBundle: () => void;
+  onImportCastBundle: (file: File) => void;
 }
 
 const TABS: Array<{ id: InspectorTab; label: string; icon: React.ReactNode }> = [
@@ -112,6 +115,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   onExportTurnaround,
   onExportSpriteSheet,
   onExportMultiAngleAtlas,
+  onExportLipSyncSheet,
   onExportVideo,
   onSavePresetJson,
   onCopyRemotionSpec,
@@ -122,6 +126,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   onSaveToLibrary,
   onLoadFromLibrary,
   onDeleteFromLibrary,
+  onExportCastBundle,
+  onImportCastBundle,
 }) => {
   return (
     <aside className="inspector-card" aria-label="Panel Kontrol Karakter Animasi Studio">
@@ -143,7 +149,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Sparkles size={12} />
-            ANIMASI STUDIO v5.0 · 60 FPS + 3D PROP
+            ANIMASI STUDIO v6.0 · 60 FPS + 3D PROP
           </span>
           <button
             type="button"
@@ -188,11 +194,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
             proportions={state.proportions}
             propCustom={state.propCustom}
             style={state.style}
+            savedCast={savedCast}
             onStudioChange={onStudioChange}
             onProportionsChange={onProportionsChange}
             onPropCustomChange={onPropCustomChange}
             onSelectStudioPreset={onSelectStudioPreset}
             onStyleChange={onStyleChange}
+            onSaveToLibrary={onSaveToLibrary}
+            onLoadFromLibrary={onLoadFromLibrary}
+            onDeleteFromLibrary={onDeleteFromLibrary}
+            onExportCastBundle={onExportCastBundle}
+            onImportCastBundle={onImportCastBundle}
           />
         )}
 
@@ -248,6 +260,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
             onExportTurnaround={onExportTurnaround}
             onExportSpriteSheet={onExportSpriteSheet}
             onExportMultiAngleAtlas={onExportMultiAngleAtlas}
+            onExportLipSyncSheet={onExportLipSyncSheet}
             onExportVideo={onExportVideo}
             onSavePresetJson={onSavePresetJson}
             onCopyRemotionSpec={onCopyRemotionSpec}

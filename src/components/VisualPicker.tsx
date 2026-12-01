@@ -1257,6 +1257,66 @@ export function renderMotionThumb(id: MotionClipId): React.ReactNode {
         <polyline points="24,24 30,31 33,35" />
       </g>
     ),
+    'point-accuse': (
+      <g stroke={stroke} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="21" cy="11" r="4.5" />
+        <line x1="21" y1="16" x2="20" y2="29" />
+        <line x1="21" y1="19" x2="40" y2="17" stroke="#f5d66b" strokeWidth="2.8" />
+        <polyline points="21,19 13,23 18,28" />
+        <line x1="20" y1="29" x2="15" y2="41" />
+        <line x1="20" y1="29" x2="27" y2="41" />
+      </g>
+    ),
+    'shock-recoil': (
+      <g stroke={stroke} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="22" cy="12" r="4.5" />
+        <line x1="22" y1="17" x2="26" y2="29" />
+        <polyline points="23,19 13,17 11,10" />
+        <polyline points="23,19 34,17 37,10" />
+        <line x1="26" y1="29" x2="20" y2="40" />
+        <line x1="26" y1="29" x2="32" y2="40" />
+      </g>
+    ),
+    'scratch-head': (
+      <g stroke={stroke} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="23" cy="12" r="4.5" />
+        <line x1="23" y1="17" x2="23" y2="29" />
+        <polyline points="23,20 33,17 28,11" />
+        <polyline points="23,20 15,24 20,28" />
+        <line x1="23" y1="29" x2="19" y2="41" />
+        <line x1="23" y1="29" x2="27" y2="41" />
+      </g>
+    ),
+    'hands-on-hips': (
+      <g stroke={stroke} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="24" cy="11" r="4.5" />
+        <line x1="24" y1="16" x2="24" y2="29" />
+        <polyline points="24,19 14,23 22,28" />
+        <polyline points="24,19 34,23 26,28" />
+        <line x1="24" y1="29" x2="19" y2="41" />
+        <line x1="24" y1="29" x2="29" y2="41" />
+      </g>
+    ),
+    'whisper-lean': (
+      <g stroke={stroke} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="27" cy="12" r="4.5" />
+        <line x1="27" y1="17" x2="21" y2="29" />
+        <polyline points="25,19 33,20 31,15" />
+        <line x1="25" y1="19" x2="15" y2="26" />
+        <line x1="21" y1="29" x2="16" y2="41" />
+        <line x1="21" y1="29" x2="27" y2="41" />
+      </g>
+    ),
+    'laugh-hard': (
+      <g stroke={stroke} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="20" cy="11" r="4.5" />
+        <line x1="21" y1="16" x2="25" y2="28" />
+        <polyline points="22,19 30,24 25,27" />
+        <line x1="22" y1="19" x2="12" y2="14" />
+        <line x1="25" y1="28" x2="19" y2="40" />
+        <line x1="25" y1="28" x2="31" y2="40" />
+      </g>
+    ),
   };
   return (
     <svg viewBox="0 0 48 48" width="36" height="36" aria-hidden="true">

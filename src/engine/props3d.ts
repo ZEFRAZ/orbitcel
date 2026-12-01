@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PropCustomizationState, PropId, RenderPassId } from '../types/workbench';
 import { CHAR_H, CHAR_SOLE_Y, CHAR_W } from './pen2d';
 import { CharacterKinematics25D } from './rig25d';
@@ -42,7 +41,7 @@ export class Props3DManager {
   private readonly fillLight: THREE.AmbientLight;
   private readonly rimLight: THREE.DirectionalLight;
 
-  private readonly gltfLoader = new GLTFLoader();
+  private gltfLoaderPromise: Promise<import('three/examples/jsm/loaders/GLTFLoader.js').GLTFLoader> | null = null;
   private builtCache = new Map<string, THREE.Group>();
   private activeMeshKey: string | null = null;
   private activeMeshGroup: THREE.Group | null = null;
@@ -136,37 +135,50 @@ export class Props3DManager {
       return;
     }
 
-    this.gltfLoader.load(
-      glbUrl,
-      (gltf) => {
+    if (!this.gltfLoaderPromise) {
+      this.gltfLoaderPromise = import('three/examples/jsm/loaders/GLTFLoader.js').then(
+        ({ GLTFLoader }) => new GLTFLoader()
+      );
+    }
+
+    void this.gltfLoaderPromise
+      .then((loader) => {
         if (this.customGlbUrlLoaded !== glbUrl) return;
-        const wrapper = new THREE.Group();
-        const model = gltf.scene;
+        loader.load(
+          glbUrl,
+          (gltf) => {
+            if (this.customGlbUrlLoaded !== glbUrl) return;
+            const wrapper = new THREE.Group();
+            const model = gltf.scene;
 
-        // Normalize bounding box to clean character-hand scale (~0.52 world units)
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const normScale = 0.52 / maxDim;
+            // Normalize bounding box to clean character-hand scale (~0.52 world units)
+            const box = new THREE.Box3().setFromObject(model);
+            const size = new THREE.Vector3();
+            const center = new THREE.Vector3();
+            box.getSize(size);
+            box.getCenter(center);
+            const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+            const normScale = 0.52 / maxDim;
 
-        model.position.set(-center.x * normScale, -center.y * normScale, -center.z * normScale);
-        model.scale.setScalar(normScale);
+            model.position.set(-center.x * normScale, -center.y * normScale, -center.z * normScale);
+            model.scale.setScalar(normScale);
 
-        wrapper.add(model);
-        this.customGlbGroup = wrapper;
-        if (this.activeMeshKey === 'custom-glb') {
-          this.activeMeshKey = null;
-        }
-        onLoaded?.();
-      },
-      undefined,
-      () => {
-        // Ignore corrupt/cancelled GLB loads safely
-      }
-    );
+            wrapper.add(model);
+            this.customGlbGroup = wrapper;
+            if (this.activeMeshKey === 'custom-glb') {
+              this.activeMeshKey = null;
+            }
+            onLoaded?.();
+          },
+          undefined,
+          () => {
+            // Ignore corrupt/cancelled GLB loads safely
+          }
+        );
+      })
+      .catch(() => {
+        // Ignore dynamic chunk failure safely
+      });
   }
 
   private toonMat(color: number, opts?: { transparent?: boolean; opacity?: number; emissive?: number; side?: THREE.Side }): THREE.MeshToonMaterial {

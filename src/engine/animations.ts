@@ -555,8 +555,235 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
       }
       break;
     }
+
+    // =========================================================================
+    // ACTING & COMEDY DIALOG PACK (6 EXPRESSIVE STUDIO STORYTELLING CLIPS!)
+    // =========================================================================
+    case 'point-accuse': {
+      // Dramatic RT 07 accusation jab: lean forward, point sharply + double-jab emphasis!
+      const jab = Math.pow(Math.max(0, Math.sin(ph * TAU * 2)), 2);
+      p.rootY = -0.025 - jab * 0.02;
+      p.hips.y = -14;
+      p.torso.x = 12 + jab * 5;
+      p.torso.y = -10 - jab * 6;
+      p.head.x = -8 - jab * 4;
+      p.head.y = 18 + jab * 4;
+      p.head.z = -3;
+      // Right arm thrust forward & slightly out pointing accusingly!
+      p.rightShoulder = { x: -92 - jab * 8, y: 16, z: -26 - jab * 6 };
+      p.rightElbow = 10 - jab * 4;
+      p.rightWrist = -8;
+      // Left hand braced firmly on hip
+      p.leftShoulder = { x: 10, y: 12, z: 38 };
+      p.leftElbow = 96;
+      p.leftElbowRoll = -28;
+      p.leftHip = { x: -12, y: 6, z: 7 };
+      p.leftKnee = 16 + jab * 6;
+      p.rightHip = { x: 10, y: -6, z: -7 };
+      p.rightKnee = 10;
+      break;
+    }
+
+    case 'shock-recoil': {
+      // Comedic surprise jump-back + jitter tremor!
+      const shockWave = Math.sin(ph * Math.PI);
+      const jitter = Math.sin(ph * TAU * 5) * 4.5 * shockWave;
+      p.rootY = Math.sin(Math.min(1, ph * 2.2) * Math.PI) * 0.085 - 0.015;
+      p.hips.x = -10 * shockWave;
+      p.torso.x = -16 * shockWave;
+      p.torso.z = jitter * 0.45;
+      p.head.x = -12 * shockWave;
+      p.head.z = jitter * 0.65;
+      p.leftShoulder = { x: -68 * shockWave - 10, y: 16, z: 48 * shockWave + 14 + jitter };
+      p.leftElbow = 72 * shockWave + 14;
+      p.rightShoulder = { x: -68 * shockWave - 10, y: -16, z: -48 * shockWave - 14 - jitter };
+      p.rightElbow = 72 * shockWave + 14;
+      p.leftHip = { x: -16 * shockWave, y: 8, z: 9 };
+      p.leftKnee = 26 * shockWave + 6;
+      p.rightHip = { x: 10 * shockWave, y: -8, z: -9 };
+      p.rightKnee = 18 * shockWave + 6;
+      break;
+    }
+
+    case 'scratch-head': {
+      // Iconic Kevin Punk sheepish head-scratch + hand on hip!
+      const scratch = Math.sin(ph * TAU * 3);
+      p.rootY = Math.sin(ph * TAU) * 0.012;
+      p.hips.z = 3.5 + s1 * 1.5;
+      p.torso.x = 3;
+      p.torso.z = -3.5;
+      p.head.x = 4 + Math.sin(ph * TAU) * 2;
+      p.head.y = -6 + s1 * 4;
+      p.head.z = 9 + scratch * 2.2;
+      // Right elbow raised out & hand bent UP beside ear/head scratching sheepishly (exact Kevin Punk pose!)
+      p.rightShoulder = { x: -124 + scratch * 5, y: 0, z: 46 + scratch * 4 };
+      p.rightElbow = 84 + scratch * 8;
+      p.rightElbowRoll = -76;
+      p.rightWrist = 12 + scratch * 10;
+      // Left hand propped casually on waist
+      p.leftShoulder = { x: 8, y: 12, z: 36 };
+      p.leftElbow = 94;
+      p.leftElbowRoll = -26;
+      p.leftHip = { x: -4, y: 5, z: 5 };
+      p.leftKnee = 7;
+      p.rightHip = { x: 4, y: -5, z: -4 };
+      p.rightKnee = 6;
+      break;
+    }
+
+    case 'hands-on-hips': {
+      // Iconic Ibu Warung scolding / confident stance (both elbows flared, hands on waist!)
+      const breath = Math.sin(ph * TAU);
+      const sassy = Math.sin(ph * TAU * 2);
+      p.rootY = breath * 0.014;
+      p.hips.z = breath * 4.2;
+      p.hips.y = breath * 5;
+      p.torso.x = -3 + Math.cos(ph * TAU) * 2;
+      p.torso.z = -breath * 3.5;
+      p.head.x = -3 + sassy * 2.5;
+      p.head.y = -breath * 6;
+      p.head.z = breath * 3.5;
+      p.leftShoulder = { x: 10, y: 14, z: 40 + breath * 2.5 };
+      p.leftElbow = 96;
+      p.leftElbowRoll = -30;
+      p.rightShoulder = { x: 10, y: -14, z: -40 - breath * 2.5 };
+      p.rightElbow = 96;
+      p.rightElbowRoll = 30;
+      p.leftHip = { x: -3, y: 6, z: 7 };
+      p.leftKnee = 6;
+      p.rightHip = { x: 3, y: -6, z: -7 };
+      p.rightKnee = 6;
+      break;
+    }
+
+    case 'whisper-lean': {
+      // Stealthy gossip / conspiracy lean with hand cupped near mouth & shifty glance!
+      const glance = Math.sin(ph * TAU);
+      p.rootY = -0.025 + Math.cos(ph * TAU * 2) * 0.008;
+      p.hips.y = 10;
+      p.torso.x = 16;
+      p.torso.y = 12;
+      p.torso.z = -4;
+      p.head.x = -10;
+      p.head.y = glance * 18 - 8;
+      p.head.z = -5 + glance * 3;
+      // Right hand cupped closely beside mouth!
+      p.rightShoulder = { x: -72, y: 26, z: -18 };
+      p.rightElbow = 114 + Math.sin(ph * TAU * 2) * 4;
+      p.rightElbowRoll = 14;
+      p.rightWrist = 16;
+      // Left arm tucked low keeping watch
+      p.leftShoulder = { x: 14, y: 10, z: 24 };
+      p.leftElbow = 52;
+      p.leftHip = { x: -12, y: 5, z: 6 };
+      p.leftKnee = 18;
+      p.rightHip = { x: 8, y: -5, z: -6 };
+      p.rightKnee = 14;
+      break;
+    }
+
+    case 'laugh-hard': {
+      // Energetic bouncy cartoon belly-laugh!
+      const ha = Math.abs(Math.sin(ph * TAU * 3));
+      p.rootY = -0.03 + ha * 0.035;
+      p.hips.x = -4;
+      p.torso.x = -10 - ha * 10;
+      p.torso.z = s1 * 5;
+      p.head.x = -12 - ha * 10;
+      p.head.z = s1 * 7;
+      // Right hand clutching belly laughing!
+      p.rightShoulder = { x: -34 + ha * 8, y: 28, z: -16 };
+      p.rightElbow = 98 + ha * 8;
+      p.rightElbowRoll = 12;
+      // Left arm swinging outward joyfully
+      p.leftShoulder = { x: -24 - ha * 18, y: 12, z: 34 + ha * 16 };
+      p.leftElbow = 48 - ha * 12;
+      p.leftHip = { x: -10, y: 7, z: 8 };
+      p.leftKnee = 16 + ha * 8;
+      p.rightHip = { x: -6, y: -7, z: -8 };
+      p.rightKnee = 14 + ha * 8;
+      break;
+    }
   }
 
+  return p;
+}
+
+/**
+ * Automatically poses the character's hand(s) naturally for the active held prop during `idle`
+ * so props like `senter_ronda`, `tongkat_kakek`, `amplop_tebal`, `rengginang`, and `notebook`
+ * immediately look held in character without manual posing!
+ */
+export function applyAutoPropPose(
+  basePose: JointPose,
+  activeProp: Exclude<PropId, 'auto'>,
+  clip: MotionClipId,
+  phase: number
+): JointPose {
+  if (clip !== 'idle' || activeProp === 'none') return basePose;
+  const p: JointPose = {
+    ...basePose,
+    hips: { ...basePose.hips },
+    torso: { ...basePose.torso },
+    head: { ...basePose.head },
+    leftShoulder: { ...basePose.leftShoulder },
+    rightShoulder: { ...basePose.rightShoulder },
+    leftHip: { ...basePose.leftHip },
+    rightHip: { ...basePose.rightHip },
+  };
+  const sway = Math.sin(phase * TAU);
+
+  switch (activeProp) {
+    case 'senter_ronda':
+      // Pak Hansip holding patrol flashlight up & forward!
+      p.rightShoulder = { x: -56 + sway * 4, y: -6, z: -18 };
+      p.rightElbow = 74 + sway * 4;
+      p.rightWrist = 10;
+      break;
+    case 'tongkat_kakek':
+      // Mbah Karto resting hand naturally on wooden cane handle!
+      p.rightShoulder = { x: -16 + sway * 2, y: 4, z: -22 };
+      p.rightElbow = 26;
+      p.rightWrist = 8;
+      break;
+    case 'amplop_tebal':
+      // Pak Haji cradling thick envelope across chest!
+      p.rightShoulder = { x: -34 + sway * 2, y: 24, z: -18 };
+      p.rightElbow = 92;
+      p.leftShoulder = { x: 8, y: 12, z: 32 };
+      p.leftElbow = 84;
+      p.leftElbowRoll = -22;
+      break;
+    case 'rengginang':
+      // Ibu Warung / Oma Lily raising crispy rengginang outward!
+      p.rightShoulder = { x: -32 + sway * 3, y: -12, z: -38 };
+      p.rightElbow = 64 + sway * 4;
+      p.leftShoulder = { x: 8, y: 12, z: 34 };
+      p.leftElbow = 88;
+      p.leftElbowRoll = -24;
+      break;
+    case 'notebook':
+    case 'kitab_tua':
+      // Dimas Wartawan holding notebook cleanly at chest (2-handed ready pose!)
+      p.leftShoulder = { x: -42 + sway * 2, y: -22, z: 16 };
+      p.leftElbow = 88;
+      p.rightShoulder = { x: -36 + sway * 3, y: 18, z: -16 };
+      p.rightElbow = 84;
+      break;
+    case 'phone':
+      p.rightShoulder = { x: -50 + sway * 2, y: 14, z: -16 };
+      p.rightElbow = 94;
+      break;
+    case 'bottle':
+    case 'lantern_oil':
+    case 'magnifying_glass':
+    case 'spyglass_brass':
+      p.rightShoulder = { x: -52 + sway * 3, y: -4, z: -16 };
+      p.rightElbow = 68;
+      break;
+    default:
+      break;
+  }
   return p;
 }
 

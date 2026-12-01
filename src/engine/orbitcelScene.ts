@@ -16,6 +16,7 @@ import {
 } from '../types/workbench';
 import {
   addPose,
+  applyAutoPropPose,
   evaluateCustomKeyframes,
   evaluatePresetClip,
   lerpPose,
@@ -489,7 +490,17 @@ export class OrbitCelEngine {
       if (res.prop && res.prop !== 'auto') propOverride = res.prop;
       if (res.handGestures) handGestures = res.handGestures;
     } else {
-      basePose = evaluatePresetClip(this.state.timeline.clip, phase);
+      const rawBase = evaluatePresetClip(this.state.timeline.clip, phase);
+      const effProp = this.getActiveProp();
+      basePose =
+        this.state.propCustom.autoPropPose !== false
+          ? applyAutoPropPose(rawBase, effProp, this.state.timeline.clip, phase)
+          : rawBase;
+      if (this.state.timeline.clip === 'point-accuse' && handGestures.right === 'relaxed') {
+        handGestures = { ...handGestures, right: 'point' };
+      } else if (this.state.timeline.clip === 'shock-recoil' && handGestures.left === 'relaxed' && handGestures.right === 'relaxed') {
+        handGestures = { left: 'open', right: 'open' };
+      }
     }
 
     let finalPose: JointPose =
@@ -1403,6 +1414,111 @@ export class OrbitCelEngine {
     setTimeout(() => URL.revokeObjectURL(jsonUrl), 2500);
   }
 
+  /**
+   * Exports a 6-frame Lip-Sync Viseme Sprite Sheet (M / A / I / U / E / O) at the active angle
+   * + matching JSON manifest for 1-click dialogue lip-sync in Remotion, CapCut, or After Effects!
+   */
+  public async exportLipSyncSheet(settings: ExportSettings): Promise<void> {
+    this.isExporting = true;
+    const prevExpr = this.state.expression;
+    const visemes: Array<{ code: string; label: string; mouthShape: ExpressionState['mouthShape'] }> = [
+      { code: 'M', label: 'Tertutup (M/B/P)', mouthShape: 'flat' },
+      { code: 'A', label: 'Terbuka Lebar (A)', mouthShape: 'shout' },
+      { code: 'I', label: 'Gigi Lebar (I/S)', mouthShape: 'teeth' },
+      { code: 'U', label: 'Bulat Kecil (U/W)', mouthShape: 'open-o' },
+      { code: 'E', label: 'Senyum Terbuka (E)', mouthShape: 'grin' },
+      { code: 'O', label: 'Ekspresif (O/H)', mouthShape: 'laugh' },
+    ];
+    try {
+      const cell = Math.min(512, Math.max(256, Math.floor(settings.resolution / 2)));
+      const sheet = document.createElement('canvas');
+      sheet.width = cell * visemes.length;
+      sheet.height = cell;
+      const ctx = sheet.getContext('2d')!;
+
+      if (!settings.transparentBg) {
+        ctx.fillStyle = this.getBackdropFillHex(this.state.backdrop);
+        ctx.fillRect(0, 0, sheet.width, sheet.height);
+      }
+
+      const framesMeta: Array<{ index: number; code: string; label: string; mouthShape: string; x: number; y: number; w: number; h: number }> = [];
+
+      for (let i = 0; i < visemes.length; i++) {
+        const v = visemes[i];
+        this.state = {
+          ...this.state,
+          expression: {
+            ...prevExpr,
+            lipSync: false,
+            autoBlink: false,
+            mouthShape: v.mouthShape,
+          },
+        };
+        const frameCanvas = this.renderOffscreenFrame({
+          size: cell,
+          transparent: settings.transparentBg,
+          yaw: this.liveYawDeg,
+          pitch: this.livePitchDeg,
+          frame: this.frameFloat,
+        });
+        ctx.drawImage(frameCanvas, i * cell, 0, cell, cell);
+        framesMeta.push({
+          index: i,
+          code: v.code,
+          label: v.label,
+          mouthShape: v.mouthShape,
+          x: i * cell,
+          y: 0,
+          w: cell,
+          h: cell,
+        });
+      }
+
+      const slug = this.state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'character';
+      const yawInt = Math.round(this.liveYawDeg);
+      const baseName = `orbitcel_${slug}_lipsync_6viseme_${yawInt}deg`;
+
+      const manifest = {
+        app: 'ORBITCEL',
+        type: 'lipsync-viseme-sheet',
+        version: '6.0',
+        character: this.state.characterName,
+        yaw: yawInt,
+        pitch: Math.round(this.livePitchDeg),
+        transparent: settings.transparentBg,
+        sheetWidth: sheet.width,
+        sheetHeight: sheet.height,
+        frameWidth: cell,
+        frameHeight: cell,
+        visemeCount: visemes.length,
+        visemes: framesMeta,
+      };
+
+      const pngBlob = await new Promise<Blob>((resolve, reject) => {
+        sheet.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Gagal membuat Lip-Sync Sheet PNG'))), 'image/png');
+      });
+
+      const pngUrl = URL.createObjectURL(pngBlob);
+      const a1 = document.createElement('a');
+      a1.href = pngUrl;
+      a1.download = `${baseName}.png`;
+      a1.click();
+      setTimeout(() => URL.revokeObjectURL(pngUrl), 2500);
+
+      const jsonBlob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+      const jsonUrl = URL.createObjectURL(jsonBlob);
+      const a2 = document.createElement('a');
+      a2.href = jsonUrl;
+      a2.download = `${baseName}.json`;
+      a2.click();
+      setTimeout(() => URL.revokeObjectURL(jsonUrl), 2500);
+    } finally {
+      this.state = { ...this.state, expression: prevExpr };
+      this.isExporting = false;
+      this.renderDirty = true;
+    }
+  }
+
   public async exportVideoWebM(
     settings: ExportSettings,
     onProgress: (pct: number) => void
@@ -1457,7 +1573,7 @@ export class OrbitCelEngine {
 
         const rendered = this.renderOffscreenFrame({
           size,
-          transparent: settings.transparentBg && this.state.backdrop === 'transparent',
+          transparent: settings.transparentBg,
           yaw: sampleYaw,
           pitch: this.livePitchDeg,
           frame: sampleAnimFrame,

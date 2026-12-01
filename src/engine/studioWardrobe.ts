@@ -1236,19 +1236,51 @@ export function drawStudioTorsoFull(
       }
     }
 
-    // Overalls Bib / Apron (Mint-green warung apron on daster_bunga, warm cream on classic workwear!)
+    // Custom Short Chest Text (e.g., "BISING" on Kevin Punk's distro tee, projects smoothly 360°!)
+    const chestWord = studio.chestText?.trim().toUpperCase().slice(0, 10);
+    if (chestWord && cFront.vis && cFront.cos > 0.24 && p.pass !== 'depth' && p.pass !== 'lineart') {
+      const textY = topY + (studio.torsoPattern === 'kaos_petir' ? tH * 0.26 : tH * 0.36);
+      const fontPx = Math.round((chestWord.length > 7 ? 12 : 15) * u);
+      const isDarkTop =
+        parseInt(studio.topColor.slice(1, 3) || '40', 16) * 0.299 +
+          parseInt(studio.topColor.slice(3, 5) || '40', 16) * 0.587 +
+          parseInt(studio.topColor.slice(5, 7) || '40', 16) * 0.114 <
+        130;
+      g.save();
+      g.translate(cFront.x, textY);
+      g.scale(clamp(cFront.cos, 0.3, 1), 1);
+      g.font = `900 ${fontPx}px "Arial Black", "Segoe UI", sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = isDarkTop ? '#f7f5f0' : '#241726';
+      g.fillText(chestWord, 0, 0);
+      g.restore();
+    }
+
+    // Overalls Bib / Apron — true 360° cylindrical wrap-around (front bib -> 90° side half-wrap -> back waist bow!)
     if (studio.apron) {
       const apCol = studio.torsoPattern === 'daster_bunga' ? '#4aa873' : '#f2ede0';
+      const apTop = topY + (studio.torsoPattern === 'daster_bunga' ? 38 : 22) * u;
+      // Waistband tie runs continuously around all 360°!
+      p.band([[cx - cylR * 1.15, apTop + 3 * u], [cx + cylR * 1.15, apTop + 3 * u]], shade(apCol, 0.88), 6.5 * u, 1.8 * u);
       if (frontCos < -0.25 && cBack.vis) {
         // Back apron tie strings + bow at waist!
-        p.band([[cx - cylR * 1.1, botY - 22 * u], [cx + cylR * 1.1, botY - 22 * u]], apCol, 7.5 * u, 1.8 * u);
-        p.ell(cBack.x, botY - 22 * u, 8 * u, 6 * u, apCol, 1.8 * u);
-      } else if (cFront.vis) {
-        const aw = cylR * 0.92;
-        const apTop = topY + (studio.torsoPattern === 'daster_bunga' ? 38 : 22) * u;
-        p.band([[cx - cylR * 1.15, apTop + 3 * u], [cx + cylR * 1.15, apTop + 3 * u]], shade(apCol, 0.9), 6.5 * u, 1.8 * u);
-        p.poly(rrect(cFront.x - aw * cFront.cos * 0.56, apTop, cFront.x + aw * cFront.cos * 0.56, botY + 6 * u, 7 * u), apCol, 2.3 * u);
-        p.poly(rrect(cFront.x - 16 * cFront.cos * u, apTop + 18 * u, cFront.x + 16 * cFront.cos * u, apTop + 42 * u, 4 * u), shade(apCol, 0.88), 2.0 * u);
+        p.ell(cBack.x, apTop + 3 * u, 9 * u, 6.5 * u, apCol, 1.8 * u);
+        p.poly([[cBack.x - 2 * u, apTop + 6 * u], [cBack.x - 10 * u, apTop + 22 * u], [cBack.x - 3 * u, apTop + 23 * u]], apCol, 1.5 * u);
+        p.poly([[cBack.x + 2 * u, apTop + 6 * u], [cBack.x + 10 * u, apTop + 22 * u], [cBack.x + 3 * u, apTop + 23 * u]], apCol, 1.5 * u);
+      } else {
+        // Cylindrical front-to-side wrap bounds (`-58°` .. `+58°`) so at 90° side profile the apron visibly wraps the front half!
+        const leftEdge = cyl(-56, cylR * 1.04);
+        const rightEdge = cyl(56, cylR * 1.04);
+        const frontOuterX = cx + facingX * cylR * 1.06;
+        const apMinX = Math.abs(facingX) > 0.65 ? Math.min(leftEdge.x, rightEdge.x, frontOuterX) : Math.min(leftEdge.x, rightEdge.x);
+        const apMaxX = Math.abs(facingX) > 0.65 ? Math.max(leftEdge.x, rightEdge.x, frontOuterX) : Math.max(leftEdge.x, rightEdge.x);
+        if (apMaxX - apMinX > 6 * u) {
+          p.poly(rrect(apMinX, apTop, apMaxX, botY + 6 * u, 7 * u), apCol, 2.3 * u);
+          if (cFront.vis && cFront.cos > 0.22) {
+            p.poly(rrect(cFront.x - 16 * cFront.cos * u, apTop + 18 * u, cFront.x + 16 * cFront.cos * u, apTop + 42 * u, 4 * u), shade(apCol, 0.88), 2.0 * u);
+          }
+        }
       }
     }
 
@@ -1311,23 +1343,30 @@ export function drawStudioTorsoFull(
       p.stroke([[cx - cylR * 0.9, topY + 4 * u], [cx + cylR * 0.9, botY - 12 * u]], 2.2 * u, '#f2d28b');
     }
 
-    // Pak Hansip Reflective Blue Cross-Sash with White Grid Stripes!
+    // Pak Hansip Reflective Blue Cross-Sash with true 360° Cylindrical Torso Wrap!
     if (studio.selempangHansip) {
-      const sStart: P2 = [cx - cylR * 0.84, topY + 6 * u];
-      const sEnd: P2 = [cx + cylR * 0.88, botY - 22 * u];
-      p.band([sStart, sEnd], '#2f6ea8', 17 * u, 2.2 * u, 'butt');
+      // Shoulder strap anchors at right-shoulder phi=-76° and opposite left-hip phi=+76°, curving cleanly across front OR back!
+      const isBackFace = frontCos < -0.18;
+      const shPt = cyl(-76, cylR * 1.02);
+      const hipPt = cyl(76, cylR * 1.02);
+      const midPt = cyl(isBackFace ? 180 : 0, cylR * 1.02);
+      const sStart: P2 = [shPt.x, topY + 6 * u];
+      const sMid: P2 = [midPt.x, lerp(topY + 6 * u, botY - 22 * u, 0.5)];
+      const sEnd: P2 = [hipPt.x, botY - 22 * u];
+      const sashCurve = curve(sStart, sMid, sEnd, 8);
+      p.band(sashCurve, '#2f6ea8', 17 * u, 2.2 * u, 'butt');
       if (p.pass !== 'depth' && p.pass !== 'lineart') {
-        p.stroke([sStart, sEnd], 2.2 * u, '#eef4fa');
-        // Crisp white perpendicular cross ticks along the reflective band!
-        const dx = sEnd[0] - sStart[0];
-        const dy = sEnd[1] - sStart[1];
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = (-dy / len) * 7.8 * u;
-        const ny = (dx / len) * 7.8 * u;
-        for (const t of [0.18, 0.34, 0.50, 0.66, 0.82]) {
-          const px = lerp(sStart[0], sEnd[0], t);
-          const py = lerp(sStart[1], sEnd[1], t);
-          p.stroke([[px - nx, py - ny], [px + nx, py + ny]], 2.1 * u, '#eef4fa');
+        p.stroke(sashCurve, 2.2 * u, '#eef4fa');
+        for (let idx = 1; idx < sashCurve.length - 1; idx++) {
+          const prev = sashCurve[idx - 1];
+          const curr = sashCurve[idx];
+          const next = sashCurve[idx + 1];
+          const dx = next[0] - prev[0];
+          const dy = next[1] - prev[1];
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = (-dy / len) * 7.8 * u;
+          const ny = (dx / len) * 7.8 * u;
+          p.stroke([[curr[0] - nx, curr[1] - ny], [curr[0] + nx, curr[1] + ny]], 2.0 * u, '#eef4fa');
         }
       }
     }
@@ -1365,26 +1404,54 @@ export function drawStudioTorsoFull(
 
   p.brushInkRing(torsoPts, ow * 1.04, light, studio.seed + 17, 0.055);
 
-  // Pak Hansip Round Blue Shoulder Pin Clasp sitting proudly on upper shoulder!
+  // Pak Hansip Round Blue Shoulder Pin Clasp wrapping cylindrically with shoulder!
   if (studio.selempangHansip) {
-    const pinX = cx - shW * 0.78;
+    const pinCyl = cyl(-74, shW * 0.94);
+    const pinX = pinCyl.x;
     const pinY = topY + 9 * u;
-    p.ell(pinX, pinY, 13 * u, 8.5 * u, '#3b7fc0', 2.2 * u, 0, 360, -28);
+    p.ell(pinX, pinY, 12.5 * u, 8.2 * u, '#3b7fc0', 2.2 * u, 0, 360, -24 * Math.sign(frontCos || 1));
     if (p.pass !== 'depth' && p.pass !== 'lineart') {
-      p.stroke([[pinX - 6 * u, pinY + 3 * u], [pinX + 6 * u, pinY - 3 * u]], 2.0 * u, '#eef4fa');
+      p.stroke([[pinX - 5.5 * u, pinY + 2.5 * u], [pinX + 5.5 * u, pinY - 2.5 * u]], 2.0 * u, '#eef4fa');
     }
   }
 
-  // Ibu Warung Folded White Shoulder Towel with Twin Blue Stripes!
+  // Ibu Warung Folded White Shoulder Towel — true 360° over-shoulder drape (front drop + 90° shoulder saddle wrap + back drop!)
   if (studio.handukBahu) {
-    const twX = frontCos >= -0.1 ? cx - shW * 0.62 : cx + shW * 0.62;
-    const twTop = topY - 2 * u;
-    const twBot = topY + 44 * u;
-    const twPts = rrect(twX - 11.5 * u, twTop, twX + 11.5 * u, twBot, 3 * u);
-    p.poly(twPts, '#f8f6f0', 2.3 * u);
-    if (p.pass !== 'depth' && p.pass !== 'lineart') {
-      p.stroke([[twX - 10 * u, twBot - 10 * u], [twX + 10 * u, twBot - 10 * u]], 2.2 * u, '#3b78b8');
-      p.stroke([[twX - 10 * u, twBot - 5.5 * u], [twX + 10 * u, twBot - 5.5 * u]], 1.8 * u, '#3b78b8');
+    const absF = Math.abs(facingX);
+    const shAnchor = cyl(-56, shW * 0.88);
+    if (absF > 0.55) {
+      // Side profile (`90°`): towel visibly drapes OVER top shoulder crest down both front & back!
+      const sideVis = facingX < 0 || Math.abs(facingX) > 0.82;
+      if (sideVis) {
+        const crestX = cx;
+        const frontDropX = cx + facingX * cylR * 0.52;
+        const backDropX = cx - facingX * cylR * 0.52;
+        const saddle: P2[] = [
+          [frontDropX - 6 * u, topY + 40 * u],
+          [frontDropX + 7 * u, topY + 40 * u],
+          [crestX + 10 * u, topY - 4 * u],
+          [crestX - 10 * u, topY - 4 * u],
+          [backDropX - 7 * u, topY + 34 * u],
+          [backDropX + 6 * u, topY + 34 * u],
+          [crestX, topY + 8 * u],
+        ];
+        p.poly(saddle, '#f8f6f0', 2.2 * u);
+        if (p.pass !== 'depth' && p.pass !== 'lineart') {
+          p.stroke([[frontDropX - 5 * u, topY + 32 * u], [frontDropX + 6 * u, topY + 32 * u]], 2.1 * u, '#3b78b8');
+          p.stroke([[backDropX - 5 * u, topY + 27 * u], [backDropX + 5 * u, topY + 27 * u]], 2.1 * u, '#3b78b8');
+        }
+      }
+    } else {
+      const twX = shAnchor.x;
+      const twW = lerp(11.5, 9.2, absF) * u;
+      const twTop = topY - 3 * u;
+      const twBot = topY + (frontCos >= 0 ? 44 : 38) * u;
+      const twPts = rrect(twX - twW, twTop, twX + twW, twBot, 3 * u);
+      p.poly(twPts, '#f8f6f0', 2.3 * u);
+      if (p.pass !== 'depth' && p.pass !== 'lineart') {
+        p.stroke([[twX - twW * 0.85, twBot - 10 * u], [twX + twW * 0.85, twBot - 10 * u]], 2.2 * u, '#3b78b8');
+        p.stroke([[twX - twW * 0.85, twBot - 5.5 * u], [twX + twW * 0.85, twBot - 5.5 * u]], 1.8 * u, '#3b78b8');
+      }
     }
   }
 
