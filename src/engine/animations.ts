@@ -1,0 +1,596 @@
+import * as THREE from 'three';
+import { createZeroPose } from '../data/presets';
+import {
+  CustomKeyframe,
+  ExpressionState,
+  HandGestureId,
+  InterpolationMode,
+  JointPose,
+  MotionClipId,
+  PropId,
+  Vec3Angles,
+} from '../types/workbench';
+
+const TAU = Math.PI * 2;
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function smoothstep(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+function lerpVec3(a: Vec3Angles, b: Vec3Angles, t: number): Vec3Angles {
+  return {
+    x: lerp(a.x, b.x, t),
+    y: lerp(a.y, b.y, t),
+    z: lerp(a.z, b.z, t),
+  };
+}
+
+export function lerpPose(a: JointPose, b: JointPose, t: number): JointPose {
+  return {
+    rootY: lerp(a.rootY, b.rootY, t),
+    hips: lerpVec3(a.hips, b.hips, t),
+    torso: lerpVec3(a.torso, b.torso, t),
+    head: lerpVec3(a.head, b.head, t),
+    leftShoulder: lerpVec3(a.leftShoulder, b.leftShoulder, t),
+    leftElbow: lerp(a.leftElbow, b.leftElbow, t),
+    rightShoulder: lerpVec3(a.rightShoulder, b.rightShoulder, t),
+    rightElbow: lerp(a.rightElbow, b.rightElbow, t),
+    leftHip: lerpVec3(a.leftHip, b.leftHip, t),
+    leftKnee: lerp(a.leftKnee, b.leftKnee, t),
+    rightHip: lerpVec3(a.rightHip, b.rightHip, t),
+    rightKnee: lerp(a.rightKnee, b.rightKnee, t),
+  };
+}
+
+export function addPose(base: JointPose, delta: JointPose): JointPose {
+  return {
+    rootY: base.rootY + delta.rootY,
+    hips: { x: base.hips.x + delta.hips.x, y: base.hips.y + delta.hips.y, z: base.hips.z + delta.hips.z },
+    torso: { x: base.torso.x + delta.torso.x, y: base.torso.y + delta.torso.y, z: base.torso.z + delta.torso.z },
+    head: { x: base.head.x + delta.head.x, y: base.head.y + delta.head.y, z: base.head.z + delta.head.z },
+    leftShoulder: {
+      x: base.leftShoulder.x + delta.leftShoulder.x,
+      y: base.leftShoulder.y + delta.leftShoulder.y,
+      z: base.leftShoulder.z + delta.leftShoulder.z,
+    },
+    leftElbow: THREE.MathUtils.clamp(base.leftElbow + delta.leftElbow, 0, 150),
+    rightShoulder: {
+      x: base.rightShoulder.x + delta.rightShoulder.x,
+      y: base.rightShoulder.y + delta.rightShoulder.y,
+      z: base.rightShoulder.z + delta.rightShoulder.z,
+    },
+    rightElbow: THREE.MathUtils.clamp(base.rightElbow + delta.rightElbow, 0, 150),
+    leftHip: {
+      x: base.leftHip.x + delta.leftHip.x,
+      y: base.leftHip.y + delta.leftHip.y,
+      z: base.leftHip.z + delta.leftHip.z,
+    },
+    leftKnee: THREE.MathUtils.clamp(base.leftKnee + delta.leftKnee, 0, 145),
+    rightHip: {
+      x: base.rightHip.x + delta.rightHip.x,
+      y: base.rightHip.y + delta.rightHip.y,
+      z: base.rightHip.z + delta.rightHip.z,
+    },
+    rightKnee: THREE.MathUtils.clamp(base.rightKnee + delta.rightKnee, 0, 145),
+  };
+}
+
+/**
+ * Evaluates one of the 12 handcrafted procedural 2D-style animation clips at phase t in [0, 1).
+ */
+export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
+  const p = createZeroPose();
+  const ph = ((t % 1) + 1) % 1;
+  const s1 = Math.sin(ph * TAU);
+  const c1 = Math.cos(ph * TAU);
+  const s2 = Math.sin(ph * TAU * 2);
+  const c2 = Math.cos(ph * TAU * 2);
+
+  switch (clip) {
+    case 'idle': {
+      p.rootY = s1 * 0.018;
+      p.hips.z = s1 * 1.6;
+      p.hips.y = Math.sin(ph * TAU) * 2.5;
+      p.torso.x = 2 + c1 * 2.2;
+      p.torso.z = -s1 * 1.4;
+      p.head.x = -2 + Math.sin(ph * TAU - 0.6) * 2.8;
+      p.head.y = Math.sin(ph * TAU) * 3.5;
+      p.head.z = Math.cos(ph * TAU) * 2.0;
+
+      p.leftShoulder = { x: 2 + s1 * 3, y: 0, z: 16 + c1 * 2.5 };
+      p.leftElbow = 12 + c1 * 3;
+      p.rightShoulder = { x: 2 - s1 * 3, y: 0, z: -16 - c1 * 2.5 };
+      p.rightElbow = 12 + c1 * 3;
+
+      p.leftHip = { x: -2, y: 4, z: 3 };
+      p.leftKnee = 4 - s1 * 2;
+      p.rightHip = { x: 2, y: -4, z: -3 };
+      p.rightKnee = 4 + s1 * 2;
+      break;
+    }
+
+    case 'walk': {
+      // Crisp charming chibi walk cycle
+      const bounce = Math.abs(s1);
+      p.rootY = bounce * 0.068 - 0.02;
+      p.hips.y = s1 * 11;
+      p.hips.z = -c1 * 4.5;
+      p.torso.x = 6 + bounce * 2.5;
+      p.torso.y = -s1 * 12;
+      p.torso.z = c1 * 3.2;
+
+      p.head.x = -4 - bounce * 2.5;
+      p.head.y = s1 * 4;
+      p.head.z = -c1 * 3.2;
+
+      // Legs
+      p.leftHip = { x: -s1 * 34, y: 3, z: 3 };
+      p.leftKnee = Math.max(0, -c1) * 44 + 8;
+      p.rightHip = { x: s1 * 34, y: -3, z: -3 };
+      p.rightKnee = Math.max(0, c1) * 44 + 8;
+
+      // Arms swing opposite legs
+      p.leftShoulder = { x: s1 * 32, y: 0, z: 16 };
+      p.leftElbow = 16 + Math.max(0, -s1) * 22;
+      p.rightShoulder = { x: -s1 * 32, y: 0, z: -16 };
+      p.rightElbow = 16 + Math.max(0, s1) * 22;
+      break;
+    }
+
+    case 'run': {
+      const bounce = Math.abs(s1);
+      p.rootY = bounce * 0.135 - 0.04;
+      p.hips.x = 8;
+      p.hips.y = s1 * 18;
+      p.hips.z = -c1 * 6;
+      p.torso.x = 17 + bounce * 4;
+      p.torso.y = -s1 * 20;
+      p.torso.z = c1 * 4.5;
+
+      p.head.x = -14 - bounce * 3;
+      p.head.y = s1 * 6;
+      p.head.z = -c1 * 3.5;
+
+      p.leftHip = { x: -s1 * 56 - 6, y: 4, z: 4 };
+      p.leftKnee = Math.max(0, -c1) * 86 + 18;
+      p.rightHip = { x: s1 * 56 - 6, y: -4, z: -4 };
+      p.rightKnee = Math.max(0, c1) * 86 + 18;
+
+      p.leftShoulder = { x: s1 * 58, y: 8, z: 20 };
+      p.leftElbow = 74 + Math.max(0, -s1) * 26;
+      p.rightShoulder = { x: -s1 * 58, y: -8, z: -20 };
+      p.rightElbow = 74 + Math.max(0, s1) * 26;
+      break;
+    }
+
+    case 'jump': {
+      // 4-phase anticipation -> launch -> airtime -> landing bounce
+      if (ph < 0.22) {
+        const k = smoothstep(ph / 0.22);
+        p.rootY = lerp(0, -0.15, k);
+        p.torso.x = lerp(2, 18, k);
+        p.head.x = lerp(0, -10, k);
+        p.leftShoulder = { x: lerp(0, 38, k), y: 0, z: lerp(16, 26, k) };
+        p.rightShoulder = { x: lerp(0, 38, k), y: 0, z: lerp(-16, -26, k) };
+        p.leftElbow = lerp(12, 48, k);
+        p.rightElbow = lerp(12, 48, k);
+        p.leftHip = { x: lerp(0, -40, k), y: 4, z: 6 };
+        p.rightHip = { x: lerp(0, -40, k), y: -4, z: -6 };
+        p.leftKnee = lerp(4, 72, k);
+        p.rightKnee = lerp(4, 72, k);
+      } else if (ph < 0.72) {
+        const airT = (ph - 0.22) / 0.5;
+        const arc = Math.sin(airT * Math.PI);
+        p.rootY = -0.05 + arc * 0.48;
+        p.torso.x = lerp(10, -8, arc);
+        p.head.x = lerp(-6, -12, arc);
+        p.head.z = Math.sin(airT * Math.PI) * 5;
+        p.leftShoulder = { x: lerp(20, -135, arc), y: 10, z: lerp(22, 42, arc) };
+        p.rightShoulder = { x: lerp(20, -135, arc), y: -10, z: lerp(-22, -42, arc) };
+        p.leftElbow = lerp(35, 18, arc);
+        p.rightElbow = lerp(35, 18, arc);
+        p.leftHip = { x: lerp(-18, -54, arc), y: 6, z: 10 };
+        p.rightHip = { x: lerp(-18, -32, arc), y: -6, z: -10 };
+        p.leftKnee = lerp(24, 96, arc);
+        p.rightKnee = lerp(24, 68, arc);
+      } else {
+        const landT = (ph - 0.72) / 0.28;
+        const squash = Math.sin(landT * Math.PI);
+        p.rootY = -squash * 0.13;
+        p.torso.x = 2 + squash * 14;
+        p.head.x = -2 - squash * 6;
+        p.leftShoulder = { x: squash * 22, y: 0, z: 16 + squash * 18 };
+        p.rightShoulder = { x: squash * 22, y: 0, z: -16 - squash * 18 };
+        p.leftElbow = 12 + squash * 34;
+        p.rightElbow = 12 + squash * 34;
+        p.leftHip = { x: -squash * 32, y: 4, z: 4 };
+        p.rightHip = { x: -squash * 32, y: -4, z: -4 };
+        p.leftKnee = 4 + squash * 62;
+        p.rightKnee = 4 + squash * 62;
+      }
+      break;
+    }
+
+    case 'wave': {
+      const waveOsc = Math.sin(ph * TAU * 3);
+      p.rootY = s1 * 0.022;
+      p.hips.z = 5 + s1 * 2;
+      p.torso.z = -7 - s1 * 2;
+      p.torso.y = -6;
+      p.head.z = 8 + waveOsc * 3;
+      p.head.y = 6;
+      p.head.x = -3;
+
+      // Left arm rests cheerily near hip
+      p.leftShoulder = { x: 4, y: 12, z: 38 };
+      p.leftElbow = 76;
+
+      // Right arm raised high waving!
+      p.rightShoulder = { x: -24, y: -12, z: -136 + waveOsc * 16 };
+      p.rightElbow = 42 + waveOsc * 22;
+
+      p.leftHip = { x: -4, y: 6, z: 6 };
+      p.leftKnee = 8;
+      p.rightHip = { x: 4, y: -6, z: -4 };
+      p.rightKnee = 6;
+      break;
+    }
+
+    case 'hold-bottle': {
+      p.rootY = s1 * 0.018;
+      p.hips.y = 6;
+      p.torso.y = -6;
+      p.torso.x = 3 + c1 * 2;
+      p.head.x = 4 + s1 * 3;
+      p.head.y = -8 + s1 * 4;
+      p.head.z = -5;
+
+      p.leftShoulder = { x: -12, y: 10, z: 22 };
+      p.leftElbow = 38;
+
+      // Right arm lifts bottle up toward chest/eye level gently
+      p.rightShoulder = { x: -58 + s1 * 8, y: 16, z: -18 };
+      p.rightElbow = 72 + c1 * 10;
+
+      p.leftHip = { x: -3, y: 4, z: 4 };
+      p.leftKnee = 6;
+      p.rightHip = { x: 3, y: -4, z: -4 };
+      p.rightKnee = 6;
+      break;
+    }
+
+    case 'carry-crate': {
+      // Matches video 0:10-0:13: sturdy waddle holding wooden crate with both arms!
+      const bounce = Math.abs(s1);
+      p.rootY = bounce * 0.055 - 0.035;
+      p.hips.y = s1 * 8;
+      p.hips.z = -c1 * 4.5;
+      p.torso.x = -6 + bounce * 2; // slight lean back counterbalancing weight!
+      p.torso.y = -s1 * 6;
+      p.torso.z = c1 * 3.5;
+
+      p.head.x = 5 - bounce * 2;
+      p.head.z = -c1 * 4;
+
+      // Both arms firmly hugging the crate in front
+      p.leftShoulder = { x: -56 + bounce * 4, y: -22, z: 8 };
+      p.leftElbow = 64;
+      p.rightShoulder = { x: -56 + bounce * 4, y: 22, z: -8 };
+      p.rightElbow = 64;
+
+      p.leftHip = { x: -s1 * 26, y: 4, z: 5 };
+      p.leftKnee = Math.max(0, -c1) * 36 + 14;
+      p.rightHip = { x: s1 * 26, y: -4, z: -5 };
+      p.rightKnee = Math.max(0, c1) * 36 + 14;
+      break;
+    }
+
+    case 'phone-call': {
+      // Matches video 0:35-0:38: holding smartphone to right ear, gesturing with left hand!
+      const talkNod = Math.sin(ph * TAU * 3);
+      const gesture = Math.sin(ph * TAU * 2);
+      p.rootY = s1 * 0.016;
+      p.hips.y = 8 + s1 * 4;
+      p.hips.z = -3;
+      p.torso.y = -6 - s1 * 3;
+      p.torso.z = 3;
+      p.head.z = -10 + talkNod * 3.5;
+      p.head.x = 2 + Math.sin(ph * TAU * 4) * 3;
+      p.head.y = -4 + s1 * 5;
+
+      // Right arm holding phone up beside right ear (clear of face/eyes!)
+      p.rightShoulder = { x: -76 + s1 * 3, y: -14, z: -22 };
+      p.rightElbow = 116 + talkNod * 3;
+
+      // Left arm animated conversation gesture
+      p.leftShoulder = { x: -34 + gesture * 14, y: -10, z: 22 + c1 * 8 };
+      p.leftElbow = 64 + Math.cos(ph * TAU * 2) * 18;
+
+      p.leftHip = { x: -4, y: 6, z: 5 };
+      p.leftKnee = 8;
+      p.rightHip = { x: 6, y: -6, z: -5 };
+      p.rightKnee = 10;
+      break;
+    }
+
+    case 'typing': {
+      // Matches video 0:30-0:33: leaning at desk typing vigorously on laptop!
+      const tapL = Math.sin(ph * TAU * 8);
+      const tapR = Math.sin(ph * TAU * 8 + Math.PI);
+      p.rootY = -0.06 + s2 * 0.012;
+      p.hips.x = -6;
+      p.torso.x = 14 + s1 * 2.5;
+      p.torso.z = s1 * 2;
+      p.head.x = 10 + Math.sin(ph * TAU * 2) * 3.5;
+      p.head.y = Math.sin(ph * TAU) * 5;
+
+      p.leftShoulder = { x: -56 + tapL * 5, y: -20, z: 6 };
+      p.leftElbow = 72 + tapL * 10;
+      p.rightShoulder = { x: -56 + tapR * 5, y: 20, z: -6 };
+      p.rightElbow = 72 + tapR * 10;
+
+      p.leftHip = { x: -16, y: 6, z: 6 };
+      p.leftKnee = 22;
+      p.rightHip = { x: -16, y: -6, z: -6 };
+      p.rightKnee = 22;
+      break;
+    }
+
+    case 'writing': {
+      const scribbleX = Math.sin(ph * TAU * 6);
+      const scribbleY = Math.cos(ph * TAU * 4);
+      p.rootY = s1 * 0.012;
+      p.hips.y = -6;
+      p.torso.x = 10 + s1 * 1.5;
+      p.torso.y = 6;
+      p.head.x = 14 + scribbleY * 2;
+      p.head.y = 4 + scribbleX * 2;
+      p.head.z = -5;
+
+      // Left holds notebook steady
+      p.leftShoulder = { x: -54, y: -24, z: 8 };
+      p.leftElbow = 80;
+
+      // Right scribbles with quill pen across page
+      p.rightShoulder = { x: -58 + scribbleY * 5, y: 22 + scribbleX * 8, z: -8 };
+      p.rightElbow = 84 + scribbleX * 9;
+
+      p.leftHip = { x: -4, y: 5, z: 4 };
+      p.leftKnee = 8;
+      p.rightHip = { x: 4, y: -5, z: -4 };
+      p.rightKnee = 8;
+      break;
+    }
+
+    case 'staff-stance': {
+      // Matches video 0:24-0:28: martial training staff stance with guard bounce & flourish!
+      const guard = Math.sin(ph * TAU * 2);
+      const flourish = ph > 0.45 && ph < 0.78 ? Math.sin(((ph - 0.45) / 0.33) * Math.PI) : 0;
+
+      p.rootY = -0.075 + guard * 0.022 + flourish * 0.04;
+      p.hips.y = -24 + flourish * 18;
+      p.hips.x = 6;
+      p.torso.y = 18 - flourish * 14;
+      p.torso.x = 10 + guard * 2;
+      p.head.y = 8 - flourish * 4;
+      p.head.x = -6;
+      p.head.z = -3;
+
+      // Right grips staff firmly near front waist/chest
+      p.rightShoulder = { x: -48 - flourish * 24, y: -18 + flourish * 20, z: -22 };
+      p.rightElbow = 68 + flourish * 18;
+
+      // Left supports upper shaft across chest
+      p.leftShoulder = { x: -64 - flourish * 18, y: 34 - flourish * 16, z: 18 };
+      p.leftElbow = 84 - flourish * 14;
+
+      // Wide martial stance
+      p.leftHip = { x: -24, y: 12, z: 14 };
+      p.leftKnee = 34 - guard * 4;
+      p.rightHip = { x: 20, y: -14, z: -14 };
+      p.rightKnee = 26 - guard * 4;
+      break;
+    }
+
+    case 'sword-slash': {
+      // Dramatic 2D anime sword slash: Windup -> Cleave -> Hold -> Recover
+      if (ph < 0.28) {
+        const k = smoothstep(ph / 0.28);
+        p.rootY = lerp(0, -0.08, k);
+        p.hips.y = lerp(-10, -34, k);
+        p.torso.y = lerp(6, -24, k);
+        p.torso.x = lerp(4, -8, k);
+        p.head.y = lerp(4, 34, k);
+        p.rightShoulder = { x: lerp(-30, -148, k), y: lerp(-10, -24, k), z: lerp(-20, -36, k) };
+        p.rightElbow = lerp(40, 26, k);
+        p.leftShoulder = { x: lerp(-10, -45, k), y: 20, z: 24 };
+        p.leftElbow = lerp(24, 65, k);
+        p.leftHip = { x: -20, y: 10, z: 12 };
+        p.leftKnee = 28;
+        p.rightHip = { x: 18, y: -10, z: -12 };
+        p.rightKnee = 24;
+      } else if (ph < 0.46) {
+        const k = smoothstep((ph - 0.28) / 0.18);
+        p.rootY = lerp(-0.08, -0.11, k);
+        p.hips.y = lerp(-34, 38, k);
+        p.torso.y = lerp(-24, 36, k);
+        p.torso.x = lerp(-8, 22, k);
+        p.head.y = lerp(34, -26, k);
+        p.head.x = lerp(-4, -12, k);
+        p.rightShoulder = { x: lerp(-148, -18, k), y: lerp(-24, 56, k), z: lerp(-36, 18, k) };
+        p.rightElbow = lerp(26, 18, k);
+        p.leftShoulder = { x: lerp(-45, 36, k), y: 10, z: lerp(24, 48, k) };
+        p.leftElbow = lerp(65, 34, k);
+        p.leftHip = { x: lerp(-20, -32, k), y: 12, z: 14 };
+        p.leftKnee = lerp(28, 46, k);
+        p.rightHip = { x: lerp(18, 26, k), y: -12, z: -14 };
+        p.rightKnee = lerp(24, 22, k);
+      } else if (ph < 0.74) {
+        // Dramatic follow-through hold with slight breathing settle
+        const settle = Math.sin(((ph - 0.46) / 0.28) * Math.PI) * 3;
+        p.rootY = -0.11;
+        p.hips.y = 38 + settle;
+        p.torso.y = 36 + settle;
+        p.torso.x = 22;
+        p.head.y = -26;
+        p.head.x = -12;
+        p.rightShoulder = { x: -18, y: 56 + settle, z: 18 };
+        p.rightElbow = 18;
+        p.leftShoulder = { x: 36, y: 10, z: 48 };
+        p.leftElbow = 34;
+        p.leftHip = { x: -32, y: 12, z: 14 };
+        p.leftKnee = 46;
+        p.rightHip = { x: 26, y: -12, z: -14 };
+        p.rightKnee = 22;
+      } else {
+        const k = smoothstep((ph - 0.74) / 0.26);
+        p.rootY = lerp(-0.11, 0, k);
+        p.hips.y = lerp(38, -10, k);
+        p.torso.y = lerp(36, 6, k);
+        p.torso.x = lerp(22, 4, k);
+        p.head.y = lerp(-26, 4, k);
+        p.head.x = lerp(-12, 0, k);
+        p.rightShoulder = { x: lerp(-18, -30, k), y: lerp(56, -10, k), z: lerp(18, -20, k) };
+        p.rightElbow = lerp(18, 40, k);
+        p.leftShoulder = { x: lerp(36, -10, k), y: lerp(10, 20, k), z: lerp(48, 24, k) };
+        p.leftElbow = lerp(34, 24, k);
+        p.leftHip = { x: lerp(-32, -20, k), y: 10, z: 12 };
+        p.leftKnee = lerp(46, 28, k);
+        p.rightHip = { x: lerp(26, 18, k), y: -10, z: -12 };
+        p.rightKnee = lerp(22, 24, k);
+      }
+      break;
+    }
+  }
+
+  return p;
+}
+
+function applyEasing(t: number, mode: InterpolationMode): number {
+  const c = Math.max(0, Math.min(1, t));
+  switch (mode) {
+    case 'stepped':
+      return 0;
+    case 'linear':
+      return c;
+    case 'easeOutBurst':
+      // STYLE_BIBLE.md signature ease-out burst (fast attack, quick smooth settle!)
+      return 1 - Math.pow(1 - c, 3.2);
+    case 'overshoot': {
+      // Classic 2D cartoon back-out overshoot
+      const s = 1.45;
+      const p = c - 1;
+      return 1 + (s + 1) * Math.pow(p, 3) + s * Math.pow(p, 2);
+    }
+    case 'smooth':
+    default:
+      return smoothstep(c);
+  }
+}
+
+function lerpYawDeg(a: number, b: number, t: number): number {
+  let diff = ((b - a + 540) % 360) - 180;
+  let out = a + diff * t;
+  while (out > 180) out -= 360;
+  while (out < -180) out += 360;
+  return out;
+}
+
+/**
+ * Evaluates user-authored Custom Keyframes on the timeline with wrap-around looping,
+ * per-keyframe easing curves, optional camera 360° keyframes, prop swaps, and hand gestures!
+ */
+export function evaluateCustomKeyframes(
+  keyframes: CustomKeyframe[],
+  currentFrame: number,
+  totalFrames: number,
+  interpolation: InterpolationMode,
+  fallbackExpression: ExpressionState
+): {
+  pose: JointPose;
+  expression: ExpressionState;
+  cameraYaw?: number;
+  cameraPitch?: number;
+  prop?: PropId;
+  handGestures?: { left: HandGestureId; right: HandGestureId };
+} {
+  if (keyframes.length === 0) {
+    return { pose: createZeroPose(), expression: fallbackExpression };
+  }
+
+  const sorted = [...keyframes].sort((a, b) => a.frame - b.frame);
+  if (sorted.length === 1) {
+    return {
+      pose: sorted[0].pose,
+      expression: sorted[0].expression,
+      cameraYaw: sorted[0].cameraYaw,
+      cameraPitch: sorted[0].cameraPitch,
+      prop: sorted[0].prop,
+      handGestures: sorted[0].handGestures,
+    };
+  }
+
+  const f = ((currentFrame % totalFrames) + totalFrames) % totalFrames;
+
+  let prev = sorted[sorted.length - 1];
+  let next = sorted[0];
+  let span = totalFrames - prev.frame + next.frame;
+  let elapsed = f >= prev.frame ? f - prev.frame : totalFrames - prev.frame + f;
+
+  for (let i = 0; i < sorted.length; i++) {
+    const curr = sorted[i];
+    const nxt = sorted[(i + 1) % sorted.length];
+    if (i < sorted.length - 1) {
+      if (f >= curr.frame && f <= nxt.frame) {
+        prev = curr;
+        next = nxt;
+        span = Math.max(0.0001, nxt.frame - curr.frame);
+        elapsed = f - curr.frame;
+        break;
+      }
+    }
+  }
+
+  const rawAlpha = span > 0 ? elapsed / span : 0;
+  const activeEasing = prev.easing ?? interpolation;
+  const alpha = applyEasing(rawAlpha, activeEasing);
+
+  const pose = lerpPose(prev.pose, next.pose, alpha);
+  const hold = rawAlpha < 0.5 || activeEasing === 'stepped' ? prev : next;
+  const expression: ExpressionState = {
+    ...hold.expression,
+    fx: { ...hold.expression.fx },
+    gazeX: lerp(prev.expression.gazeX, next.expression.gazeX, Math.max(0, Math.min(1, alpha))),
+    gazeY: lerp(prev.expression.gazeY, next.expression.gazeY, Math.max(0, Math.min(1, alpha))),
+    blush: lerp(prev.expression.blush, next.expression.blush, Math.max(0, Math.min(1, alpha))),
+  };
+
+  let cameraYaw: number | undefined;
+  if (prev.cameraYaw !== undefined && next.cameraYaw !== undefined) {
+    cameraYaw = lerpYawDeg(prev.cameraYaw, next.cameraYaw, alpha);
+  } else {
+    cameraYaw = hold.cameraYaw;
+  }
+
+  let cameraPitch: number | undefined;
+  if (prev.cameraPitch !== undefined && next.cameraPitch !== undefined) {
+    cameraPitch = lerp(prev.cameraPitch, next.cameraPitch, alpha);
+  } else {
+    cameraPitch = hold.cameraPitch;
+  }
+
+  return {
+    pose,
+    expression,
+    cameraYaw,
+    cameraPitch,
+    prop: hold.prop,
+    handGestures: hold.handGestures,
+  };
+}
+
