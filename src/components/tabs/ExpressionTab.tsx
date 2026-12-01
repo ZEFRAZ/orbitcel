@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Mic, Trash2 } from 'lucide-react';
 import { EXPRESSION_PRESETS } from '../../data/presets';
 import {
@@ -10,6 +10,15 @@ import {
   MicroFXState,
   MouthShapeId,
 } from '../../types/workbench';
+import {
+  VisualAccordion,
+  VisualTileGrid,
+  renderBrowThumb,
+  renderExpressionPresetThumb,
+  renderEyeThumb,
+  renderMicroFxThumb,
+  renderMouthThumb,
+} from '../VisualPicker';
 
 interface ExpressionTabProps {
   expression: ExpressionState;
@@ -22,47 +31,47 @@ interface ExpressionTabProps {
 
 const EYE_OPTIONS: Array<{ id: EyeShapeId; label: string }> = [
   { id: 'normal', label: 'Normal' },
-  { id: 'lidded', label: 'Lidded (Tenang)' },
-  { id: 'happy', label: 'Senyum (^ ^)' },
-  { id: 'squeeze', label: 'Tawa (> <)' },
-  { id: 'wide', label: 'Lebar / Kaget' },
-  { id: 'sharp', label: 'Tajam / Fokus' },
-  { id: 'half', label: 'Sayu / Ngantuk' },
-  { id: 'closed', label: 'Tertutup' },
-  { id: 'sparkle', label: 'Bintang ✨' },
-  { id: 'spiral', label: 'Spiral Pusing' },
+  { id: 'lidded', label: 'Tenang' },
+  { id: 'happy', label: 'Senyum' },
+  { id: 'squeeze', label: 'Tawa ><' },
+  { id: 'wide', label: 'Kaget' },
+  { id: 'sharp', label: 'Fokus' },
+  { id: 'half', label: 'Sayu' },
+  { id: 'closed', label: 'Tutup' },
+  { id: 'sparkle', label: 'Bintang' },
+  { id: 'spiral', label: 'Pusing' },
 ];
 
 const BROW_OPTIONS: Array<{ id: BrowShapeId; label: string }> = [
   { id: 'neutral', label: 'Netral' },
-  { id: 'raised', label: 'Terangkat' },
+  { id: 'raised', label: 'Angkat' },
   { id: 'furrowed', label: 'Menukik' },
   { id: 'sad', label: 'Sedih' },
-  { id: 'smirk', label: 'Asimetris (1 Alis)' },
+  { id: 'smirk', label: '1 Alis' },
 ];
 
 const MOUTH_OPTIONS: Array<{ id: MouthShapeId; label: string }> = [
-  { id: 'neutral', label: 'Garis Halus' },
+  { id: 'neutral', label: 'Netral' },
   { id: 'smile', label: 'Senyum' },
-  { id: 'grin', label: 'Seringai D' },
-  { id: 'laugh', label: 'Tawa Lebar' },
-  { id: 'open-o', label: 'Terbuka O' },
-  { id: 'shout', label: 'Teriak / Aksi' },
-  { id: 'teeth', label: 'Gigi Rapat' },
-  { id: 'wave', label: 'Gugup (~)' },
+  { id: 'grin', label: 'Seringai' },
+  { id: 'laugh', label: 'Tawa' },
+  { id: 'open-o', label: 'Buka O' },
+  { id: 'shout', label: 'Teriak' },
+  { id: 'teeth', label: 'Gigi' },
+  { id: 'wave', label: 'Gugup' },
   { id: 'frown', label: 'Cemberut' },
   { id: 'flat', label: 'Datar' },
-  { id: 'cat', label: 'Kucing (:3)' },
+  { id: 'cat', label: 'Kucing' },
 ];
 
 const FX_ITEMS: Array<{ key: keyof MicroFXState; label: string }> = [
-  { key: 'sweatDrop', label: 'Keringat 💧' },
-  { key: 'angerVein', label: 'Urat Marah 💢' },
-  { key: 'sparkleStars', label: 'Bintang Eureka ✨' },
-  { key: 'exclamation', label: 'Garis Kaget !' },
+  { key: 'sweatDrop', label: 'Keringat' },
+  { key: 'angerVein', label: 'Urat Marah' },
+  { key: 'sparkleStars', label: 'Bintang' },
+  { key: 'exclamation', label: 'Kaget !' },
   { key: 'tearDrop', label: 'Air Mata' },
-  { key: 'gloomLines', label: 'Garis Suram' },
-  { key: 'breathPuff', label: 'Hembusan Napas' },
+  { key: 'gloomLines', label: 'Suram' },
+  { key: 'breathPuff', label: 'Napas' },
 ];
 
 export const ExpressionTab: React.FC<ExpressionTabProps> = ({
@@ -74,6 +83,16 @@ export const ExpressionTab: React.FC<ExpressionTabProps> = ({
   onClearAudio,
 }) => {
   const audioInputRef = useRef<HTMLInputElement>(null);
+
+  const presetOptions = useMemo(
+    () =>
+      (Object.keys(EXPRESSION_PRESETS) as ExpressionPresetId[]).map((id) => ({
+        id,
+        label: EXPRESSION_PRESETS[id].label,
+      })),
+    []
+  );
+
   const toggleFx = (key: keyof MicroFXState) => {
     onExpressionChange({
       preset: 'custom',
@@ -83,85 +102,83 @@ export const ExpressionTab: React.FC<ExpressionTabProps> = ({
 
   return (
     <>
-      <div className="section-block">
-        <div className="section-heading">Preset Ekspresi 16D (16 Archetype)</div>
-        <div className="chip-wrap">
-          {(Object.keys(EXPRESSION_PRESETS) as ExpressionPresetId[]).map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={`choice-chip ${expression.preset === id ? 'active' : ''}`}
-              onClick={() => onExpressionPreset(id)}
-            >
-              {EXPRESSION_PRESETS[id].label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <VisualAccordion
+        title="Preset Ekspresi Wajah"
+        count={presetOptions.length}
+        activeLabel={expression.preset === 'custom' ? 'Kustom' : EXPRESSION_PRESETS[expression.preset].label}
+        activeThumb={renderExpressionPresetThumb(expression)}
+        defaultOpen
+      >
+        <VisualTileGrid
+          options={presetOptions}
+          value={expression.preset === 'custom' ? 'neutral' : expression.preset}
+          columns={4}
+          renderThumb={(id) => renderExpressionPresetThumb(EXPRESSION_PRESETS[id].state)}
+          onChange={onExpressionPreset}
+        />
+      </VisualAccordion>
 
       <div className="section-block">
-        <div className="section-heading">Micro-FX Kartun (Ricks Clips Standard)</div>
-        <div className="chip-wrap">
+        <div className="section-heading">Micro-FX Kartun (Multi-Toggle)</div>
+        <div className="visual-tile-grid cols-4">
           {FX_ITEMS.map((item) => (
             <button
               key={item.key}
               type="button"
-              className={`choice-chip ${expression.fx[item.key] ? 'active' : ''}`}
+              className={`visual-tile ${expression.fx[item.key] ? 'active' : ''}`}
               onClick={() => toggleFx(item.key)}
             >
-              {item.label}
+              <div className="visual-tile-art">{renderMicroFxThumb(item.key)}</div>
+              <span className="visual-tile-label">{item.label}</span>
             </button>
           ))}
         </div>
       </div>
 
-      <div className="section-block">
-        <div className="section-heading">Bentuk Mata</div>
-        <div className="chip-wrap">
-          {EYE_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              className={`choice-chip ${expression.eyeShape === opt.id ? 'active' : ''}`}
-              onClick={() => onExpressionChange({ preset: 'custom', eyeShape: opt.id })}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <VisualAccordion
+        title="Bentuk Mata"
+        count={EYE_OPTIONS.length}
+        activeLabel={EYE_OPTIONS.find((o) => o.id === expression.eyeShape)?.label ?? expression.eyeShape}
+        activeThumb={renderEyeThumb(expression.eyeShape)}
+      >
+        <VisualTileGrid
+          options={EYE_OPTIONS}
+          value={expression.eyeShape}
+          columns={4}
+          renderThumb={renderEyeThumb}
+          onChange={(eyeShape) => onExpressionChange({ preset: 'custom', eyeShape })}
+        />
+      </VisualAccordion>
 
-      <div className="section-block">
-        <div className="section-heading">Bentuk Alis</div>
-        <div className="chip-wrap">
-          {BROW_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              className={`choice-chip ${expression.browShape === opt.id ? 'active' : ''}`}
-              onClick={() => onExpressionChange({ preset: 'custom', browShape: opt.id })}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <VisualAccordion
+        title="Bentuk Alis"
+        count={BROW_OPTIONS.length}
+        activeLabel={BROW_OPTIONS.find((o) => o.id === expression.browShape)?.label ?? expression.browShape}
+        activeThumb={renderBrowThumb(expression.browShape)}
+      >
+        <VisualTileGrid
+          options={BROW_OPTIONS}
+          value={expression.browShape}
+          columns={3}
+          renderThumb={renderBrowThumb}
+          onChange={(browShape) => onExpressionChange({ preset: 'custom', browShape })}
+        />
+      </VisualAccordion>
 
-      <div className="section-block">
-        <div className="section-heading">Bentuk Mulut</div>
-        <div className="chip-wrap">
-          {MOUTH_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              className={`choice-chip ${expression.mouthShape === opt.id ? 'active' : ''}`}
-              onClick={() => onExpressionChange({ preset: 'custom', mouthShape: opt.id })}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <VisualAccordion
+        title="Bentuk Mulut"
+        count={MOUTH_OPTIONS.length}
+        activeLabel={MOUTH_OPTIONS.find((o) => o.id === expression.mouthShape)?.label ?? expression.mouthShape}
+        activeThumb={renderMouthThumb(expression.mouthShape)}
+      >
+        <VisualTileGrid
+          options={MOUTH_OPTIONS}
+          value={expression.mouthShape}
+          columns={4}
+          renderThumb={renderMouthThumb}
+          onChange={(mouthShape) => onExpressionChange({ preset: 'custom', mouthShape })}
+        />
+      </VisualAccordion>
 
       <div className="joint-group">
         <div className="joint-group-title">

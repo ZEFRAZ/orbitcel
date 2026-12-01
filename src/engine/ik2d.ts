@@ -320,9 +320,27 @@ export function solveIKDragStep(opts: SolveIKDragOptions): JointPose {
   }
 
   if (handle === 'hips') {
-    out.rootY = clamp(startEditorPose.rootY - dy / 260, -0.35, 0.55);
+    const nextRootY = clamp(startEditorPose.rootY - dy / 260, -0.35, 0.55);
+    out.rootY = nextRootY;
     out.hips.z = clamp(startEditorPose.hips.z + dx * 0.20, -35, 35);
-    out.hips.y = clamp(startEditorPose.hips.y - dx * 0.25, -60, 60);
+    out.hips.y = clamp(startEditorPose.hips.y - dx * 0.22, -60, 60);
+
+    // AUTO-KNEEL FOOT PINNING: when pulling hips down into a crouch (nextRootY < 0),
+    // automatically flex knees, thighs, and ankles so BOTH feet stay naturally planted on the ground!
+    if (nextRootY < -0.01) {
+      const crouchK = clamp(-nextRootY / 0.30, 0, 1);
+      const kneeAdd = crouchK * 98;
+      const hipAdd = -crouchK * 54;
+      const ankleAdd = -crouchK * 14;
+      out.leftKnee = clamp(startEditorPose.leftKnee + kneeAdd, 0, 142);
+      out.rightKnee = clamp(startEditorPose.rightKnee + kneeAdd, 0, 142);
+      out.leftHip.x = clamp(startEditorPose.leftHip.x + hipAdd, -110, 80);
+      out.rightHip.x = clamp(startEditorPose.rightHip.x + hipAdd, -110, 80);
+      out.leftAnkle = clamp((startEditorPose.leftAnkle ?? 0) + ankleAdd, -45, 45);
+      out.rightAnkle = clamp((startEditorPose.rightAnkle ?? 0) + ankleAdd, -45, 45);
+      // Natural forward torso balance during crouch
+      out.torso.x = clamp(startEditorPose.torso.x + crouchK * 16, -40, 48);
+    }
     return out;
   }
 

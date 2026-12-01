@@ -191,3 +191,96 @@ export const OrbitcelActor: React.FC<OrbitcelActorProps> = ({
 };
 `;
 }
+
+/**
+ * Generates a drop-in Three.js 360° Multi-Angle Billboard helper (`OrbitcelBillboard3D.ts`)
+ * for 3D Three.js scenes inside `ANIMASI_2d_3d`! Automatically swaps sprite atlas row (`0..7`)
+ * according to the live 3D camera angle around the character at 60 FPS!
+ */
+export function generateOrbitcelBillboard3DCode(exampleAtlasBase = 'orbitcel_karakter_walk_360atlas_8x12'): string {
+  return `import * as THREE from 'three';
+
+export interface OrbitcelBillboard3DOptions {
+  /** URL / staticFile path ke atlas 8-sudut, misal staticFile('orbitcel/${exampleAtlasBase}.png') */
+  atlasUrl: string;
+  /** Jumlah kolom animasi per sudut (default 8–16, cek file .json hasil ekspor) */
+  columns: number;
+  /** Jumlah baris sudut (default 8 sudut: 0°, 45°, 90°, 135°, 180°, -135°, -90°, -45°) */
+  angleRows?: number;
+  /** Tinggi karakter di dunia Three.js (meter/unit, default 2.2) */
+  height?: number;
+  /** Arah hadap karakter di dunia 3D (radian, 0 = menghadap +Z) */
+  facingYawRad?: number;
+}
+
+export interface OrbitcelBillboard3DHandle {
+  mesh: THREE.Mesh;
+  texture: THREE.Texture;
+  /** Panggil tiap frame (60 FPS) dengan posisi kamera 3D aktif & waktu/frame animasi! */
+  update: (camera: THREE.Camera, animFrameIndex: number, actorFacingYawRad?: number) => void;
+  dispose: () => void;
+}
+
+/**
+ * Drop-in Three.js 360° 2.5D Cel Character Billboard untuk scene 3D di ANIMASI_2d_3d!
+ * Kamera 3D bebas berputar 360° mengelilingi karakter — baris sudut otomatis berganti mulus!
+ */
+export function createOrbitcelBillboard3D(opts: OrbitcelBillboard3DOptions): OrbitcelBillboard3DHandle {
+  const cols = Math.max(1, opts.columns);
+  const rows = opts.angleRows ?? 8;
+  const height = opts.height ?? 2.2;
+  let facingYaw = opts.facingYawRad ?? 0;
+
+  const loader = new THREE.TextureLoader();
+  const texture = loader.load(opts.atlasUrl);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.repeat.set(1 / cols, 1 / rows);
+
+  const geo = new THREE.PlaneGeometry(height, height);
+  geo.translate(0, height * 0.5, 0);
+
+  const mat = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    alphaTest: 0.02,
+    side: THREE.DoubleSide,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  const camPos = new THREE.Vector3();
+  const actorPos = new THREE.Vector3();
+
+  return {
+    mesh,
+    texture,
+    update(camera: THREE.Camera, animFrameIndex: number, actorFacingYawRad?: number) {
+      if (actorFacingYawRad !== undefined) facingYaw = actorFacingYawRad;
+      camera.getWorldPosition(camPos);
+      mesh.getWorldPosition(actorPos);
+
+      // Cylindrical billboard menghadap kamera di sumbu Y
+      const dx = camPos.x - actorPos.x;
+      const dz = camPos.z - actorPos.z;
+      const viewYaw = Math.atan2(dx, dz);
+      mesh.rotation.set(0, viewYaw, 0);
+
+      // Pilih baris sudut 0..7 berdasarkan sudut relatif kamera vs hadap karakter
+      let relDeg = THREE.MathUtils.radToDeg(viewYaw - facingYaw);
+      relDeg = ((relDeg % 360) + 360) % 360; // 0..360
+      const rowIdx = Math.round(relDeg / (360 / rows)) % rows;
+      const colIdx = ((Math.floor(animFrameIndex) % cols) + cols) % cols;
+
+      texture.offset.set(colIdx / cols, 1 - (rowIdx + 1) / rows);
+    },
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+      texture.dispose();
+    },
+  };
+}
+`;
+}

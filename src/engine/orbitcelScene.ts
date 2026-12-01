@@ -388,7 +388,7 @@ export class OrbitCelEngine {
     const yaw = THREE.MathUtils.degToRad(yawDeg);
     const pitch = THREE.MathUtils.degToRad(pitchDeg);
 
-    const targetY = 1.05;
+    const targetY = 1.08;
     const dist = 5.8;
 
     const cosP = Math.cos(pitch);
@@ -396,7 +396,8 @@ export class OrbitCelEngine {
     const camY = targetY + Math.sin(pitch) * dist;
     const camZ = Math.cos(yaw) * cosP * dist;
 
-    const halfH = 1.48 / zoom;
+    // Generous framing so shoes + tall hats ALWAYS remain 100% inside stage even at high pitch!
+    const halfH = 1.56 / zoom;
     const halfW = halfH * aspect;
     this.orthoCamera.left = -halfW;
     this.orthoCamera.right = halfW;
@@ -700,6 +701,7 @@ export class OrbitCelEngine {
       mannequinMode: this.state.studio.mannequinMode,
       phaseTime: main.phase,
       lightAngleDeg: this.state.style.sceneLightAngleDeg,
+      handColorHex: this.state.studio.gloves ? this.state.studio.gloveColor : this.state.studio.skinColor,
     });
 
     this.floorGuideGroup.visible =
@@ -1060,6 +1062,7 @@ export class OrbitCelEngine {
         mannequinMode: this.state.studio.mannequinMode,
         phaseTime: main.phase,
         lightAngleDeg: this.state.style.sceneLightAngleDeg,
+        handColorHex: this.state.studio.gloves ? this.state.studio.gloveColor : this.state.studio.skinColor,
       });
 
       const prevFloorVis = this.floorGuideGroup.visible;
@@ -1286,6 +1289,103 @@ export class OrbitCelEngine {
 
   public async exportSpriteSheet(settings: ExportSettings): Promise<void> {
     const bundle = await this.buildSpriteSheetBundle(settings);
+
+    const pngUrl = URL.createObjectURL(bundle.pngBlob);
+    const a1 = document.createElement('a');
+    a1.href = pngUrl;
+    a1.download = `${bundle.baseName}.png`;
+    a1.click();
+    setTimeout(() => URL.revokeObjectURL(pngUrl), 2500);
+
+    const jsonBlob = new Blob([bundle.manifestJson], { type: 'application/json' });
+    const jsonUrl = URL.createObjectURL(jsonBlob);
+    const a2 = document.createElement('a');
+    a2.href = jsonUrl;
+    a2.download = `${bundle.baseName}.json`;
+    a2.click();
+    setTimeout(() => URL.revokeObjectURL(jsonUrl), 2500);
+  }
+
+  /**
+   * Builds a 360° Multi-Angle Sprite Atlas (8 rows of angles `[0, 45, 90, 135, 180, -135, -90, -45]` × N frames)
+   * ready for real-time 3D camera orbiting via `<OrbitcelBillboard3D />` inside `ANIMASI_2d_3d`!
+   */
+  public async buildMultiAngleAtlasBundle(settings: ExportSettings): Promise<SpriteSheetArtifactBundle> {
+    this.isExporting = true;
+    try {
+      const angles = [0, 45, 90, 135, 180, -135, -90, -45];
+      const framesPerAngle = Math.max(4, Math.min(16, settings.spriteFrames));
+      const cols = framesPerAngle;
+      const rows = angles.length;
+      const cell = Math.min(384, Math.max(192, Math.floor(settings.resolution / 3)));
+      const totalFrames = this.getTotalFrames();
+
+      const sheet = document.createElement('canvas');
+      sheet.width = cols * cell;
+      sheet.height = rows * cell;
+      const ctx = sheet.getContext('2d')!;
+
+      if (!settings.transparentBg) {
+        ctx.fillStyle = this.getBackdropFillHex(this.state.backdrop);
+        ctx.fillRect(0, 0, sheet.width, sheet.height);
+      }
+
+      for (let r = 0; r < rows; r++) {
+        const yaw = angles[r];
+        for (let c = 0; c < cols; c++) {
+          const srcFrame = (c / cols) * totalFrames;
+          const frameCanvas = this.renderOffscreenFrame({
+            size: cell,
+            transparent: settings.transparentBg,
+            yaw,
+            pitch: this.livePitchDeg,
+            frame: srcFrame,
+          });
+          ctx.drawImage(frameCanvas, c * cell, r * cell, cell, cell);
+        }
+      }
+
+      const slug = this.state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'character';
+      const clipLabel = this.state.timeline.mode === 'custom' ? 'custom' : this.state.timeline.clip;
+      const baseName = `orbitcel_${slug}_${clipLabel}_360atlas_8x${cols}`;
+
+      const manifest = {
+        app: 'ORBITCEL',
+        type: 'multi-angle-360-atlas',
+        studioMode: 'animasi-studio-v5.1',
+        character: this.state.characterName,
+        slug,
+        clip: clipLabel,
+        pitch: Math.round(this.livePitchDeg),
+        angles,
+        rows,
+        columns: cols,
+        frameCount: cols,
+        frameWidth: cell,
+        frameHeight: cell,
+        sheetWidth: sheet.width,
+        sheetHeight: sheet.height,
+        fps: settings.videoFps,
+      };
+
+      const pngBlob = await new Promise<Blob>((resolve, reject) => {
+        sheet.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Gagal membuat Atlas 360° PNG'))), 'image/png');
+      });
+
+      return {
+        pngBlob,
+        manifestJson: JSON.stringify(manifest, null, 2),
+        baseName,
+        manifest,
+      };
+    } finally {
+      this.isExporting = false;
+      this.renderDirty = true;
+    }
+  }
+
+  public async exportMultiAngleAtlas(settings: ExportSettings): Promise<void> {
+    const bundle = await this.buildMultiAngleAtlasBundle(settings);
 
     const pngUrl = URL.createObjectURL(bundle.pngBlob);
     const a1 = document.createElement('a');

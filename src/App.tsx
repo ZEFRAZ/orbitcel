@@ -13,8 +13,10 @@ import {
 } from './data/presets';
 import { addPose, evaluateCustomKeyframes, evaluatePresetClip } from './engine/animations';
 import { analyzeAudioForLipSync } from './engine/audioLipSync';
+import { loadCustomGlbFromIndexedDb } from './engine/glbStorage';
 import { OrbitCelEngine } from './engine/orbitcelScene';
 import {
+  generateOrbitcelBillboard3DCode,
   generateRemotionCharacterSpecCode,
   generateRemotionOrbitcelActorCode,
 } from './engine/remotionBridge';
@@ -229,6 +231,26 @@ export const App: React.FC = () => {
     engineRef.current?.setLipSyncEnvelope(audioEnvelope);
   }, [audioEnvelope]);
 
+  // Auto-restore custom uploaded 3D .GLB prop from IndexedDB across browser refreshes!
+  useEffect(() => {
+    let active = true;
+    void loadCustomGlbFromIndexedDb().then((saved) => {
+      if (!active || !saved) return;
+      setState((prev) => ({
+        ...prev,
+        propCustom: {
+          ...prev.propCustom,
+          renderMode: '3d',
+          customGlbUrl: saved.url,
+          customGlbName: saved.name,
+        },
+      }));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   useEffect(() => {
     const el = audioElRef.current;
     if (!el || !audioEnvelope) return;
@@ -317,7 +339,19 @@ export const App: React.FC = () => {
   }, []);
 
   const handleTimelineChange = useCallback((patch: Partial<TimelineState>) => {
-    setState((prev) => ({ ...prev, timeline: { ...prev.timeline, ...patch } }));
+    setState((prev) => {
+      // If user picks a motion clip or clicks Play while stuck in static override pose, auto-resume additive animation!
+      const shouldResumeAdditive =
+        prev.poseEditor.blendMode === 'override' &&
+        (patch.clip !== undefined || (patch.playing === true && prev.timeline.mode === 'preset'));
+      return {
+        ...prev,
+        timeline: { ...prev.timeline, ...patch },
+        ...(shouldResumeAdditive
+          ? { poseEditor: { ...prev.poseEditor, blendMode: 'additive', pose: createZeroPose() } }
+          : {}),
+      };
+    });
   }, []);
 
   const handlePoseEditorChange = useCallback(
@@ -699,19 +733,23 @@ export const App: React.FC = () => {
     setIsSyncingWorkspace(true);
     try {
       const spriteBundle = await engineRef.current.buildSpriteSheetBundle(state.exportSettings);
+      const atlas360Bundle = await engineRef.current.buildMultiAngleAtlasBundle(state.exportSettings);
       const slug = state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'character';
       const characterSpecTs = generateRemotionCharacterSpecCode(state, spriteBundle.baseName);
       const remotionActorTsx = generateRemotionOrbitcelActorCode(spriteBundle.baseName);
+      const billboard3DTs = generateOrbitcelBillboard3DCode(atlas360Bundle.baseName);
       const presetJson = JSON.stringify(state, null, 2);
 
       const res = await syncBundleToAnimasiWorkspace(workspaceDirRef.current, {
         slug,
         spriteBundle,
+        atlas360Bundle,
         characterSpecTs,
         remotionActorTsx,
+        billboard3DTs,
         presetJson,
       });
-      showToast(`Berhasil menulis ${res.writtenPaths.length} file ke "${workspaceName}"!`);
+      showToast(`Berhasil menulis ${res.writtenPaths.length} file (termasuk Atlas 360° & Billboard3D) ke "${workspaceName}"!`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal menyinkronkan ke workspace');
     } finally {
@@ -772,6 +810,11 @@ export const App: React.FC = () => {
   const handleExportSpriteSheet = useCallback(async () => {
     await engineRef.current?.exportSpriteSheet(state.exportSettings);
     showToast('Sprite Sheet PNG + manifest JSON berhasil diekspor');
+  }, [state.exportSettings, showToast]);
+
+  const handleExportMultiAngleAtlas = useCallback(async () => {
+    await engineRef.current?.exportMultiAngleAtlas(state.exportSettings);
+    showToast('Atlas 360° (8 Sudut × N Frame) + manifest JSON berhasil diekspor');
   }, [state.exportSettings, showToast]);
 
   const handleExportVideo = useCallback(async () => {
@@ -863,6 +906,7 @@ export const App: React.FC = () => {
           onExportPng={handleExportPng}
           onExportTurnaround={handleExportTurnaround}
           onExportSpriteSheet={handleExportSpriteSheet}
+          onExportMultiAngleAtlas={handleExportMultiAngleAtlas}
           onExportVideo={handleExportVideo}
           onSavePresetJson={handleSavePresetJson}
           onCopyRemotionSpec={handleCopyRemotionSpec}

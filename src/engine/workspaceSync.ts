@@ -55,8 +55,10 @@ async function writeBlobFile(dir: WorkspaceDirectoryHandle, fileName: string, bl
 export interface SyncWorkspacePayload {
   slug: string;
   spriteBundle: SpriteSheetArtifactBundle;
+  atlas360Bundle?: SpriteSheetArtifactBundle;
   characterSpecTs: string;
   remotionActorTsx: string;
+  billboard3DTs: string;
   presetJson: string;
 }
 
@@ -83,6 +85,20 @@ export async function syncBundleToAnimasiWorkspace(
   await writeTextFile(orbitcelPublicDir, jsonName, payload.spriteBundle.manifestJson);
   await writeTextFile(orbitcelPublicDir, presetName, payload.presetJson);
 
+  const writtenPaths: string[] = [
+    `public/orbitcel/${pngName}`,
+    `public/orbitcel/${jsonName}`,
+    `public/orbitcel/${presetName}`,
+  ];
+
+  if (payload.atlas360Bundle) {
+    const atlasPng = `${payload.atlas360Bundle.baseName}.png`;
+    const atlasJson = `${payload.atlas360Bundle.baseName}.json`;
+    await writeBlobFile(orbitcelPublicDir, atlasPng, payload.atlas360Bundle.pngBlob);
+    await writeTextFile(orbitcelPublicDir, atlasJson, payload.atlas360Bundle.manifestJson);
+    writtenPaths.push(`public/orbitcel/${atlasPng}`, `public/orbitcel/${atlasJson}`);
+  }
+
   const srcDir = await rootDir.getDirectoryHandle('src', { create: true });
   const charLibDir = await srcDir.getDirectoryHandle('character_library', { create: true });
   const exportsDir = await charLibDir.getDirectoryHandle('orbitcel_exports', { create: true });
@@ -90,14 +106,13 @@ export async function syncBundleToAnimasiWorkspace(
   const specName = `${payload.slug}_spec.ts`;
   await writeTextFile(exportsDir, specName, payload.characterSpecTs);
   await writeTextFile(exportsDir, 'OrbitcelActor.tsx', payload.remotionActorTsx);
+  await writeTextFile(exportsDir, 'OrbitcelBillboard3D.ts', payload.billboard3DTs);
 
-  return {
-    writtenPaths: [
-      `public/orbitcel/${pngName}`,
-      `public/orbitcel/${jsonName}`,
-      `public/orbitcel/${presetName}`,
-      `src/character_library/orbitcel_exports/${specName}`,
-      `src/character_library/orbitcel_exports/OrbitcelActor.tsx`,
-    ],
-  };
+  writtenPaths.push(
+    `src/character_library/orbitcel_exports/${specName}`,
+    `src/character_library/orbitcel_exports/OrbitcelActor.tsx`,
+    `src/character_library/orbitcel_exports/OrbitcelBillboard3D.ts`
+  );
+
+  return { writtenPaths };
 }

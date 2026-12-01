@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
+  BrowShapeId,
+  ExpressionState,
+  EyeShapeId,
+  HandGestureId,
+  MicroFXState,
   MotionClipId,
+  MouthShapeId,
   PropId,
   StudioBeardKind,
   StudioBodyShape,
@@ -1104,6 +1110,289 @@ export function renderMotionThumb(id: MotionClipId): React.ReactNode {
   return (
     <svg viewBox="0 0 48 48" width="36" height="36" aria-hidden="true">
       {paths[id]}
+    </svg>
+  );
+}
+
+// ============================================================================
+// 7. VISUAL EXPRESSION, EYES (10), BROWS (5), MOUTHS (11), FX (7) & HANDS (6)
+// ============================================================================
+export function renderEyeThumb(id: EyeShapeId): React.ReactNode {
+  const s = '#f2ece2';
+  const drawOne = (cx: number, side: -1 | 1) => {
+    switch (id) {
+      case 'happy':
+        return <path d={`M${cx - 6} 26 Q${cx} 18 ${cx + 6} 26`} stroke={s} strokeWidth="2.6" fill="none" strokeLinecap="round" />;
+      case 'closed':
+        return <path d={`M${cx - 6} 24 Q${cx} 28 ${cx + 6} 24`} stroke={s} strokeWidth="2.5" fill="none" strokeLinecap="round" />;
+      case 'squeeze':
+        return <polyline points={`${cx + side * 5},19 ${cx - side * 4},24 ${cx + side * 5},29`} stroke={s} strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />;
+      case 'spiral':
+        return <circle cx={cx} cy="24" r="5.5" fill="none" stroke={s} strokeWidth="2" strokeDasharray="5 2" />;
+      case 'wide':
+        return (
+          <g>
+            <circle cx={cx} cy="24" r="7" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
+            <circle cx={cx} cy="24" r="2.2" fill={INK} />
+          </g>
+        );
+      case 'lidded':
+      case 'half':
+      case 'sharp':
+        return (
+          <g>
+            <circle cx={cx} cy="25" r="5.5" fill="#ffffff" stroke={INK} strokeWidth="1.6" />
+            <circle cx={cx} cy="25" r="2.6" fill={INK} />
+            <line
+              x1={cx - 6.5}
+              y1={id === 'sharp' ? 21 - side * 2 : id === 'half' ? 24 : 21}
+              x2={cx + 6.5}
+              y2={id === 'sharp' ? 21 + side * 2 : id === 'half' ? 24 : 21}
+              stroke="#ebc37f"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            />
+          </g>
+        );
+      case 'sparkle':
+        return (
+          <g>
+            <circle cx={cx} cy="24" r="6" fill="#ffffff" stroke={INK} strokeWidth="1.6" />
+            <circle cx={cx} cy="24" r="3" fill={INK} />
+            <circle cx={cx - 2} cy="22" r="1.4" fill="#ffe899" />
+            <circle cx={cx + 2} cy="26" r="1" fill="#ffffff" />
+          </g>
+        );
+      case 'normal':
+      default:
+        return (
+          <g>
+            <circle cx={cx} cy="24" r="5.8" fill="#ffffff" stroke={INK} strokeWidth="1.6" />
+            <circle cx={cx} cy="24" r="2.8" fill={INK} />
+            <circle cx={cx - 1.5} cy="22.5" r="1" fill="#ffffff" />
+          </g>
+        );
+    }
+  };
+  return (
+    <svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+      {drawOne(15, -1)}
+      {drawOne(33, 1)}
+    </svg>
+  );
+}
+
+export function renderBrowThumb(id: BrowShapeId): React.ReactNode {
+  const s = '#ebc37f';
+  const paths: Record<BrowShapeId, React.ReactNode> = {
+    neutral: (
+      <>
+        <line x1="9" y1="22" x2="20" y2="21" stroke={s} strokeWidth="3.2" strokeLinecap="round" />
+        <line x1="28" y1="21" x2="39" y2="22" stroke={s} strokeWidth="3.2" strokeLinecap="round" />
+      </>
+    ),
+    raised: (
+      <>
+        <path d="M9 22 Q14.5 14 20 20" stroke={s} strokeWidth="3.2" fill="none" strokeLinecap="round" />
+        <path d="M28 20 Q33.5 14 39 22" stroke={s} strokeWidth="3.2" fill="none" strokeLinecap="round" />
+      </>
+    ),
+    furrowed: (
+      <>
+        <line x1="9" y1="18" x2="21" y2="25" stroke={s} strokeWidth="3.4" strokeLinecap="round" />
+        <line x1="39" y1="18" x2="27" y2="25" stroke={s} strokeWidth="3.4" strokeLinecap="round" />
+      </>
+    ),
+    sad: (
+      <>
+        <line x1="9" y1="25" x2="20" y2="18" stroke={s} strokeWidth="3.2" strokeLinecap="round" />
+        <line x1="39" y1="25" x2="28" y2="18" stroke={s} strokeWidth="3.2" strokeLinecap="round" />
+      </>
+    ),
+    smirk: (
+      <>
+        <line x1="9" y1="23" x2="20" y2="24" stroke={s} strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M28 21 Q34 13 40 20" stroke={s} strokeWidth="3.2" fill="none" strokeLinecap="round" />
+      </>
+    ),
+  };
+  return (
+    <svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+      {paths[id]}
+      <circle cx="15" cy="30" r="2.2" fill="rgba(255,255,255,0.35)" />
+      <circle cx="33" cy="30" r="2.2" fill="rgba(255,255,255,0.35)" />
+    </svg>
+  );
+}
+
+export function renderMouthThumb(id: MouthShapeId): React.ReactNode {
+  const s = '#f2ece2';
+  const map: Record<MouthShapeId, React.ReactNode> = {
+    neutral: <line x1="16" y1="25" x2="32" y2="25" stroke={s} strokeWidth="2.8" strokeLinecap="round" />,
+    smile: <path d="M14 22 Q24 32 34 22" stroke={s} strokeWidth="2.8" fill="none" strokeLinecap="round" />,
+    grin: <path d="M13 20 Q24 35 35 20 Z" fill="#ffffff" stroke={INK} strokeWidth="2" />,
+    laugh: (
+      <>
+        <path d="M12 19 Q24 38 36 19 Z" fill="#7c2836" stroke={s} strokeWidth="2" />
+        <ellipse cx="24" cy="29" rx="6" ry="3.2" fill="#e86e78" />
+      </>
+    ),
+    'open-o': <ellipse cx="24" cy="25" rx="6.5" ry="8" fill="#7c2836" stroke={s} strokeWidth="2.4" />,
+    shout: <rect x="14" y="17" width="20" height="16" rx="6" fill="#7c2836" stroke={s} strokeWidth="2.2" />,
+    teeth: (
+      <>
+        <rect x="13" y="20" width="22" height="10" rx="3" fill="#ffffff" stroke={INK} strokeWidth="2" />
+        <line x1="13" y1="25" x2="35" y2="25" stroke={INK} strokeWidth="1.4" />
+      </>
+    ),
+    wave: <path d="M12 25 Q18 20 24 25 Q30 30 36 25" stroke={s} strokeWidth="2.8" fill="none" strokeLinecap="round" />,
+    frown: <path d="M15 29 Q24 20 33 29" stroke={s} strokeWidth="2.8" fill="none" strokeLinecap="round" />,
+    flat: <line x1="14" y1="25" x2="34" y2="25" stroke={s} strokeWidth="3.2" strokeLinecap="round" />,
+    cat: <path d="M13 24 Q18.5 30 24 24 Q29.5 30 35 24" stroke={s} strokeWidth="2.6" fill="none" strokeLinecap="round" />,
+  };
+  return (
+    <svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+      {map[id]}
+    </svg>
+  );
+}
+
+export function renderExpressionPresetThumb(
+  state: Pick<ExpressionState, 'eyeShape' | 'browShape' | 'mouthShape' | 'fx'>
+): React.ReactNode {
+  return (
+    <svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+      <circle cx="24" cy="24" r="17" fill="#e8be94" stroke={INK} strokeWidth="2" />
+      {/* Mini eyes */}
+      {state.eyeShape === 'happy' ? (
+        <>
+          <path d="M14 23 Q17.5 18 21 23" stroke={INK} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+          <path d="M27 23 Q30.5 18 34 23" stroke={INK} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        </>
+      ) : state.eyeShape === 'closed' ? (
+        <>
+          <line x1="14" y1="23" x2="21" y2="23" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="27" y1="23" x2="34" y2="23" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+        </>
+      ) : state.eyeShape === 'spiral' ? (
+        <>
+          <circle cx="17.5" cy="22" r="3.4" fill="none" stroke={INK} strokeWidth="1.8" strokeDasharray="3 1.5" />
+          <circle cx="30.5" cy="22" r="3.4" fill="none" stroke={INK} strokeWidth="1.8" strokeDasharray="3 1.5" />
+        </>
+      ) : (
+        <>
+          <circle cx="17.5" cy="22" r={state.eyeShape === 'wide' ? '4.2' : '3.2'} fill="#ffffff" stroke={INK} strokeWidth="1.4" />
+          <circle cx="30.5" cy="22" r={state.eyeShape === 'wide' ? '4.2' : '3.2'} fill="#ffffff" stroke={INK} strokeWidth="1.4" />
+          <circle cx="17.5" cy="22" r="1.6" fill={INK} />
+          <circle cx="30.5" cy="22" r="1.6" fill={INK} />
+        </>
+      )}
+      {/* Mini brows */}
+      {state.browShape === 'furrowed' && (
+        <>
+          <line x1="13" y1="15" x2="21" y2="18.5" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+          <line x1="35" y1="15" x2="27" y2="18.5" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+        </>
+      )}
+      {state.browShape === 'sad' && (
+        <>
+          <line x1="13" y1="18.5" x2="21" y2="15" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+          <line x1="35" y1="18.5" x2="27" y2="15" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+        </>
+      )}
+      {/* Mini mouth */}
+      {state.mouthShape === 'smile' || state.mouthShape === 'grin' || state.mouthShape === 'laugh' ? (
+        <path d="M18 30 Q24 35 30 30" stroke={INK} strokeWidth="2.2" fill={state.mouthShape === 'laugh' ? '#7c2836' : 'none'} strokeLinecap="round" />
+      ) : state.mouthShape === 'open-o' || state.mouthShape === 'shout' ? (
+        <ellipse cx="24" cy="31" rx="3.8" ry="4.5" fill="#7c2836" stroke={INK} strokeWidth="1.8" />
+      ) : state.mouthShape === 'frown' ? (
+        <path d="M18 33 Q24 28 30 33" stroke={INK} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      ) : (
+        <line x1="19" y1="31" x2="29" y2="31" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+      )}
+      {state.fx.sweatDrop && <path d="M38 14 Q41 20 38 22 Q35 20 38 14 Z" fill="#6ccdf2" stroke={INK} strokeWidth="1.1" />}
+      {state.fx.angerVein && <path d="M35 12 L38 15 L41 12 M35 18 L38 15 L41 18" stroke="#e04646" strokeWidth="1.8" fill="none" />}
+      {state.fx.sparkleStars && <polygon points="39,10 40.5,14 44,15 40.5,16 39,20 37.5,16 34,15 37.5,14" fill="#ffe169" />}
+    </svg>
+  );
+}
+
+export function renderMicroFxThumb(key: keyof MicroFXState): React.ReactNode {
+  const map: Record<keyof MicroFXState, React.ReactNode> = {
+    sweatDrop: <path d="M24 10 C32 22 33 34 24 36 C15 34 16 22 24 10 Z" fill="#6ccdf2" stroke={INK} strokeWidth="2" />,
+    angerVein: <path d="M15 15 Q22 22 15 33 M33 15 Q26 22 33 33 M15 15 Q24 22 33 15 M15 33 Q24 26 33 33" stroke="#e84a4a" strokeWidth="3" fill="none" strokeLinecap="round" />,
+    sparkleStars: <polygon points="24,8 28,20 40,24 28,28 24,40 20,28 8,24 20,20" fill="#ffe066" stroke={INK} strokeWidth="1.8" />,
+    exclamation: (
+      <g fill="#f0b84c" stroke={INK} strokeWidth="1.6">
+        <rect x="21" y="9" width="6" height="19" rx="3" />
+        <circle cx="24" cy="35" r="3.5" />
+      </g>
+    ),
+    tearDrop: <path d="M24 12 C30 22 31 32 24 35 C17 32 18 22 24 12 Z" fill="#82dcfa" stroke="#ffffff" strokeWidth="1.8" />,
+    gloomLines: (
+      <g stroke="#8e94b8" strokeWidth="3" strokeLinecap="round">
+        <line x1="14" y1="10" x2="14" y2="36" />
+        <line x1="24" y1="14" x2="24" y2="38" />
+        <line x1="34" y1="10" x2="34" y2="36" />
+      </g>
+    ),
+    breathPuff: <path d="M12 24 C18 16 26 16 32 22 C36 22 38 28 32 30 L14 30 Z" fill="#e6edf2" stroke={INK} strokeWidth="1.8" />,
+  };
+  return (
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      {map[key]}
+    </svg>
+  );
+}
+
+export function renderHandGestureThumb(id: HandGestureId): React.ReactNode {
+  const skin = '#e8be94';
+  const map: Record<HandGestureId, React.ReactNode> = {
+    relaxed: (
+      <g fill={skin} stroke={INK} strokeWidth="2">
+        <circle cx="24" cy="26" r="10" />
+        <ellipse cx="15" cy="23" rx="3.5" ry="5" transform="rotate(-20 15 23)" />
+      </g>
+    ),
+    fist: (
+      <g fill={skin} stroke={INK} strokeWidth="2">
+        <rect x="13" y="16" width="22" height="18" rx="7" />
+        <line x1="18" y1="22" x2="30" y2="22" stroke={INK} strokeWidth="1.8" />
+      </g>
+    ),
+    open: (
+      <g fill={skin} stroke={INK} strokeWidth="1.8">
+        <rect x="15" y="21" width="18" height="15" rx="6" />
+        <rect x="13" y="10" width="4" height="13" rx="2" />
+        <rect x="19" y="8" width="4" height="14" rx="2" />
+        <rect x="25" y="9" width="4" height="13" rx="2" />
+        <rect x="31" y="12" width="4" height="11" rx="2" />
+      </g>
+    ),
+    point: (
+      <g fill={skin} stroke={INK} strokeWidth="1.8">
+        <rect x="15" y="21" width="18" height="15" rx="6" />
+        <rect x="21" y="7" width="5" height="16" rx="2.5" />
+      </g>
+    ),
+    grip: (
+      <g fill={skin} stroke={INK} strokeWidth="2">
+        <rect x="14" y="16" width="20" height="17" rx="7" />
+        <line x1="14" y1="24" x2="34" y2="24" stroke="#d9a85d" strokeWidth="4" />
+        <rect x="16" y="21" width="16" height="6" rx="3" />
+      </g>
+    ),
+    peace: (
+      <g fill={skin} stroke={INK} strokeWidth="1.8">
+        <rect x="15" y="22" width="18" height="15" rx="6" />
+        <rect x="17" y="8" width="4.5" height="16" rx="2.2" transform="rotate(-10 19 16)" />
+        <rect x="26" y="8" width="4.5" height="16" rx="2.2" transform="rotate(10 28 16)" />
+      </g>
+    ),
+  };
+  return (
+    <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true">
+      {map[id]}
     </svg>
   );
 }

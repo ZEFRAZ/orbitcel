@@ -316,19 +316,23 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
     }
 
     case 'hold-bottle': {
-      p.rootY = s1 * 0.016;
-      p.hips.y = 6;
-      p.torso.y = -6;
+      const inspect = Math.sin(ph * TAU);
+      const wristLag = Math.sin(ph * TAU - 0.55);
+      p.rootY = inspect * 0.018;
+      p.hips.y = 7 + inspect * 2;
+      p.torso.y = -7 - inspect * 2;
       p.torso.x = 3 + c1 * 2;
-      p.head.x = 4 + s1 * 2.5;
-      p.head.y = -8 + s1 * 3.5;
-      p.head.z = -4;
+      p.head.x = 4 + inspect * 3;
+      p.head.y = -9 + inspect * 4;
+      p.head.z = -4 + wristLag * 2;
 
       p.leftShoulder = { x: -12, y: 10, z: 20 };
-      p.leftElbow = 38;
+      p.leftElbow = 38 + c1 * 4;
 
-      p.rightShoulder = { x: -56 + s1 * 6, y: 16, z: -18 };
-      p.rightElbow = 72 + c1 * 8;
+      p.rightShoulder = { x: -58 + inspect * 8, y: 16, z: -18 };
+      p.rightElbow = 74 + c1 * 10;
+      p.rightElbowRoll = wristLag * 14;
+      p.rightWrist = -12 + wristLag * 14;
 
       p.leftHip = { x: -3, y: 4, z: 4 };
       p.leftKnee = 6;
@@ -369,20 +373,24 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
     case 'phone-call': {
       const talkNod = Math.sin(ph * TAU * 3);
       const gesture = Math.sin(ph * TAU * 2);
-      p.rootY = s1 * 0.014;
-      p.hips.y = 8 + s1 * 4;
-      p.hips.z = -3;
-      p.torso.y = -6 - s1 * 3;
-      p.torso.z = 3;
-      p.head.z = -10 + talkNod * 3.5;
-      p.head.x = 2 + Math.sin(ph * TAU * 4) * 3;
-      p.head.y = -4 + s1 * 5;
+      const gestureLag = Math.sin(ph * TAU * 2 - 0.5);
+      p.rootY = s1 * 0.015;
+      p.hips.y = 8 + s1 * 5;
+      p.hips.z = -3 + s1 * 2;
+      p.torso.y = -6 - s1 * 4;
+      p.torso.z = 3 - s1 * 1.5;
+      p.head.z = -11 + talkNod * 4;
+      p.head.x = 2 + Math.sin(ph * TAU * 4) * 3.5;
+      p.head.y = -4 + s1 * 6;
 
-      p.rightShoulder = { x: -76 + s1 * 3, y: -14, z: -22 };
-      p.rightElbow = 116 + talkNod * 3;
+      p.rightShoulder = { x: -78 + s1 * 3, y: -14, z: -22 };
+      p.rightElbow = 118 + talkNod * 4;
+      p.rightWrist = 12;
 
-      p.leftShoulder = { x: -34 + gesture * 14, y: -10, z: 22 + c1 * 8 };
-      p.leftElbow = 64 + Math.cos(ph * TAU * 2) * 18;
+      p.leftShoulder = { x: -36 + gesture * 16, y: -10, z: 22 + c1 * 10 };
+      p.leftElbow = 64 + Math.cos(ph * TAU * 2) * 20;
+      p.leftElbowRoll = gestureLag * 16;
+      p.leftWrist = gestureLag * 20;
 
       p.leftHip = { x: -4, y: 6, z: 5 };
       p.leftKnee = 8;
@@ -394,17 +402,19 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
     case 'typing': {
       const tapL = Math.sin(ph * TAU * 8);
       const tapR = Math.sin(ph * TAU * 8 + Math.PI);
-      p.rootY = -0.06 + s2 * 0.01;
-      p.hips.x = -6;
-      p.torso.x = 14 + s1 * 2.2;
-      p.torso.z = s1 * 1.8;
-      p.head.x = 10 + Math.sin(ph * TAU * 2) * 3.0;
-      p.head.y = Math.sin(ph * TAU) * 5;
+      p.rootY = -0.055 + s2 * 0.012;
+      p.hips.x = -5;
+      p.torso.x = 13 + s1 * 2.5;
+      p.torso.z = s1 * 2.0;
+      p.head.x = 11 + Math.sin(ph * TAU * 2) * 3.5;
+      p.head.y = Math.sin(ph * TAU) * 6;
 
-      p.leftShoulder = { x: -56 + tapL * 4, y: -20, z: 6 };
-      p.leftElbow = 72 + tapL * 9;
-      p.rightShoulder = { x: -56 + tapR * 4, y: 20, z: -6 };
-      p.rightElbow = 72 + tapR * 9;
+      p.leftShoulder = { x: -54 + tapL * 4, y: -18, z: 6 };
+      p.leftElbow = 76 + tapL * 10;
+      p.leftWrist = -10 + tapL * 14;
+      p.rightShoulder = { x: -54 + tapR * 4, y: 18, z: -6 };
+      p.rightElbow = 76 + tapR * 10;
+      p.rightWrist = -10 + tapR * 14;
 
       p.leftHip = { x: -16, y: 6, z: 6 };
       p.leftKnee = 22;
@@ -416,19 +426,22 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
     case 'writing': {
       const scribbleX = Math.sin(ph * TAU * 6);
       const scribbleY = Math.cos(ph * TAU * 4);
-      p.rootY = s1 * 0.012;
+      p.rootY = s1 * 0.014;
       p.hips.y = -6;
-      p.torso.x = 10 + s1 * 1.5;
+      p.torso.x = 11 + s1 * 1.8;
       p.torso.y = 6;
-      p.head.x = 14 + scribbleY * 2;
-      p.head.y = 4 + scribbleX * 2;
+      p.head.x = 15 + scribbleY * 2.5;
+      p.head.y = 4 + scribbleX * 2.5;
       p.head.z = -5;
 
       p.leftShoulder = { x: -54, y: -24, z: 8 };
-      p.leftElbow = 80;
+      p.leftElbow = 82;
+      p.leftWrist = -8;
 
-      p.rightShoulder = { x: -58 + scribbleY * 5, y: 22 + scribbleX * 8, z: -8 };
-      p.rightElbow = 84 + scribbleX * 9;
+      p.rightShoulder = { x: -58 + scribbleY * 6, y: 22 + scribbleX * 9, z: -8 };
+      p.rightElbow = 86 + scribbleX * 11;
+      p.rightElbowRoll = scribbleX * 14;
+      p.rightWrist = -14 + scribbleY * 18;
 
       p.leftHip = { x: -4, y: 5, z: 4 };
       p.leftKnee = 8;
@@ -441,63 +454,75 @@ export function evaluatePresetClip(clip: MotionClipId, t: number): JointPose {
       const guard = Math.sin(ph * TAU * 2);
       const flourish = ph > 0.45 && ph < 0.78 ? Math.sin(((ph - 0.45) / 0.33) * Math.PI) : 0;
 
-      p.rootY = -0.075 + guard * 0.022 + flourish * 0.04;
-      p.hips.y = -24 + flourish * 18;
+      p.rootY = -0.078 + guard * 0.022 + flourish * 0.042;
+      p.hips.y = -24 + flourish * 20;
       p.hips.x = 6;
-      p.torso.y = 18 - flourish * 14;
+      p.torso.y = 18 - flourish * 16;
       p.torso.x = 10 + guard * 2;
       p.head.y = 8 - flourish * 4;
       p.head.x = -6;
       p.head.z = -3;
 
-      p.rightShoulder = { x: -48 - flourish * 24, y: -18 + flourish * 20, z: -22 };
-      p.rightElbow = 68 + flourish * 18;
+      p.rightShoulder = { x: -48 - flourish * 28, y: -18 + flourish * 22, z: -22 };
+      p.rightElbow = 68 + flourish * 20;
+      p.rightElbowRoll = flourish * 28;
+      p.rightWrist = -10 + flourish * 22;
 
-      p.leftShoulder = { x: -64 - flourish * 18, y: 34 - flourish * 16, z: 18 };
-      p.leftElbow = 84 - flourish * 14;
+      p.leftShoulder = { x: -64 - flourish * 20, y: 34 - flourish * 18, z: 18 };
+      p.leftElbow = 84 - flourish * 16;
 
       p.leftHip = { x: -24, y: 12, z: 14 };
-      p.leftKnee = 34 - guard * 4;
+      p.leftKnee = 36 - guard * 4;
+      p.leftAnkle = -8;
       p.rightHip = { x: 20, y: -14, z: -14 };
-      p.rightKnee = 26 - guard * 4;
+      p.rightKnee = 28 - guard * 4;
+      p.rightAnkle = 6;
       break;
     }
 
     case 'sword-slash': {
       if (ph < 0.28) {
         const k = smoothstep(ph / 0.28);
-        p.rootY = lerp(0, -0.08, k);
-        p.hips.y = lerp(-10, -34, k);
-        p.torso.y = lerp(6, -24, k);
-        p.torso.x = lerp(4, -8, k);
-        p.head.y = lerp(4, 34, k);
-        p.rightShoulder = { x: lerp(-30, -148, k), y: lerp(-10, -24, k), z: lerp(-20, -36, k) };
-        p.rightElbow = lerp(40, 26, k);
-        p.leftShoulder = { x: lerp(-10, -45, k), y: 20, z: 24 };
-        p.leftElbow = lerp(24, 65, k);
-        p.leftHip = { x: -20, y: 10, z: 12 };
-        p.leftKnee = 28;
-        p.rightHip = { x: 18, y: -10, z: -12 };
-        p.rightKnee = 24;
+        p.rootY = lerp(0, -0.095, k);
+        p.hips.y = lerp(-10, -38, k);
+        p.torso.y = lerp(6, -28, k);
+        p.torso.x = lerp(4, -10, k);
+        p.head.y = lerp(4, 36, k);
+        p.rightShoulder = { x: lerp(-30, -154, k), y: lerp(-10, -28, k), z: lerp(-20, -40, k) };
+        p.rightElbow = lerp(40, 22, k);
+        p.rightElbowRoll = lerp(0, -26, k);
+        p.rightWrist = lerp(0, -24, k);
+        p.leftShoulder = { x: lerp(-10, -48, k), y: 22, z: 26 };
+        p.leftElbow = lerp(24, 70, k);
+        p.leftHip = { x: -22, y: 10, z: 12 };
+        p.leftKnee = 32;
+        p.rightHip = { x: 20, y: -10, z: -12 };
+        p.rightKnee = 26;
       } else if (ph < 0.46) {
         const k = smoothstep((ph - 0.28) / 0.18);
-        p.rootY = lerp(-0.08, -0.11, k);
-        p.hips.y = lerp(-34, 38, k);
-        p.torso.y = lerp(-24, 36, k);
-        p.torso.x = lerp(-8, 22, k);
-        p.head.y = lerp(34, -26, k);
-        p.head.x = lerp(-4, -12, k);
-        p.rightShoulder = { x: lerp(-148, -18, k), y: lerp(-24, 56, k), z: lerp(-36, 18, k) };
-        p.rightElbow = lerp(26, 18, k);
-        p.leftShoulder = { x: lerp(-45, 36, k), y: 10, z: lerp(24, 48, k) };
-        p.leftElbow = lerp(65, 34, k);
-        p.leftHip = { x: lerp(-20, -32, k), y: 12, z: 14 };
-        p.leftKnee = lerp(28, 46, k);
-        p.rightHip = { x: lerp(18, 26, k), y: -12, z: -14 };
-        p.rightKnee = lerp(24, 22, k);
+        p.rootY = lerp(-0.095, -0.125, k);
+        p.hips.y = lerp(-38, 42, k);
+        p.torso.y = lerp(-28, 40, k);
+        p.torso.x = lerp(-10, 24, k);
+        p.head.y = lerp(36, -28, k);
+        p.head.x = lerp(-4, -14, k);
+        p.rightShoulder = { x: lerp(-154, -14, k), y: lerp(-28, 60, k), z: lerp(-40, 22, k) };
+        p.rightElbow = lerp(22, 16, k);
+        p.rightElbowRoll = lerp(-26, 38, k);
+        p.rightWrist = lerp(-24, 34, k);
+        p.leftShoulder = { x: lerp(-48, 38, k), y: 10, z: lerp(26, 52, k) };
+        p.leftElbow = lerp(70, 32, k);
+        p.leftHip = { x: lerp(-22, -38, k), y: 12, z: 14 };
+        p.leftKnee = lerp(32, 54, k);
+        p.leftAnkle = -10;
+        p.rightHip = { x: lerp(20, 28, k), y: -12, z: -14 };
+        p.rightKnee = lerp(26, 22, k);
+        p.rightAnkle = 14;
       } else if (ph < 0.74) {
-        const settle = Math.sin(((ph - 0.46) / 0.28) * Math.PI) * 3;
-        p.rootY = -0.11;
+        const settle = Math.sin(((ph - 0.46) / 0.28) * Math.PI) * 3.5;
+        p.rootY = -0.12;
+        p.rightWrist = 26 - settle * 2;
+        p.rightElbowRoll = 30;
         p.hips.y = 38 + settle;
         p.torso.y = 36 + settle;
         p.torso.x = 22;

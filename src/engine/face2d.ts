@@ -50,8 +50,9 @@ export function drawCylindricalEars(opts: {
     if ((layer === 'front' && !isFrontEar) || (layer === 'behind' && isFrontEar)) continue;
 
     const edgeX = cx + Math.sin(rel) * headRx * 0.94;
-    const canalX = cx - facingX * headRx * 0.14;
-    const rawT = clamp((absF - 0.64) / 0.28, 0, 1);
+    // Place ear canal comfortably back on the side skull (`0.26 * headRx`) so cheek between eye & ear stays spacious at 68°–90°!
+    const canalX = cx - facingX * headRx * 0.26;
+    const rawT = clamp((absF - 0.68) / 0.26, 0, 1);
     const blend = isFrontEar ? rawT * rawT * (3 - 2 * rawT) : 0;
     const ex = lerp(edgeX, canalX, blend);
     const erx = lerp(6.8, 8.2, clamp(depthCos, 0, 1)) * clamp((depthCos + 0.28) / 0.45, 0.48, 1) * u;
@@ -135,8 +136,9 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
   const leftEyeX = clamp(faceX - eyeSep, cx - headRx * 0.78, cx + headRx * 0.78);
   const rightEyeX = clamp(faceX + eyeSep, cx - headRx * 0.78, cx + headRx * 0.78);
 
-  const showLeftEye = facingX < 0.76;
-  const showRightEye = facingX > -0.76;
+  // FIXED 360° eye visibility: keep both eyes visible through 3/4 (~68°), then cleanly hide FAR eye approaching 90° profile!
+  const showLeftEye = facingX > -0.935;
+  const showRightEye = facingX < 0.935;
   const isLineart = p.pass === 'lineart';
   const g = p.g;
   const gx = expr.gazeX * 3.8 * u * compress;
@@ -296,32 +298,48 @@ export function drawDynamic2DFace(opts: FaceDrawOptions): void {
     isLineart,
   });
 
-  // 5. CHARMING SOFT ROUNDED BUTTON NOSE (Smooth circular bump, ZERO pointy triangle beak!)
+  // 5. TRUE 360° ANATOMICAL NOSE:
+  // - 0°..60° (front & 3/4 views like ±38°, ±48°): sits SQUARELY in the middle between the two eyes (`faceX + facingX*5*u`)!
+  // - 62°..90° (as far eye tucks behind nose bridge): glides smoothly onto outer cheek silhouette as a soft rounded button nose!
   const absF = Math.abs(facingX);
-  if (absF > 0.52 && cosY > -0.25) {
-    const dir = Math.sign(facingX);
-    const rawK = clamp((absF - 0.52) / 0.38, 0, 1);
-    const k = rawK * rawK * (3 - 2 * rawK);
-    const ncx = cx + dir * headRx * 0.92;
-    const ncy = eyeY + 10.5 * u;
-    const nrx = (3.4 + 3.4 * k) * u;
-    const nry = (3.6 + 1.4 * k) * u;
-    const aStart = dir > 0 ? -78 : 102;
-    const aEnd = dir > 0 ? 82 : 262;
+  const dir = Math.sign(facingX || 1);
+  const rawProf = clamp((absF - 0.84) / 0.14, 0, 1);
+  const profK = rawProf * rawProf * (3 - 2 * rawProf);
+  const ny = eyeY + 10.5 * u;
+
+  if (profK > 0.04 && cosY > -0.25) {
+    // Smoothly interpolate nose center from midpoint-between-eyes → outer profile silhouette!
+    const midNoseX = faceX + facingX * 5.2 * u;
+    const edgeNoseX = cx + dir * headRx * 0.93;
+    const ncx = lerp(midNoseX, edgeNoseX, profK);
+    const nrx = (3.2 + 3.6 * profK) * u;
+    const nry = (3.3 + 1.5 * profK) * u;
+    const aStart = dir > 0 ? -76 : 104;
+    const aEnd = dir > 0 ? 80 : 260;
     const bumpPts: P2[] = [];
     for (let i = 0; i <= 12; i++) {
       const a = rad(lerp(aStart, aEnd, i / 12));
-      bumpPts.push([ncx + Math.cos(a) * nrx, ncy + Math.sin(a) * nry]);
+      bumpPts.push([ncx + Math.cos(a) * nrx, ny + Math.sin(a) * nry]);
     }
-    // Seamless skin fill blending softly into cheek + outer curved ink stroke only!
-    p.poly([...bumpPts, [ncx - dir * 5 * u, ncy + nry * 0.6], [ncx - dir * 5 * u, ncy - nry * 0.6]], skinColor, 0);
-    p.stroke(bumpPts, 2.7 * u);
+    if (profK > 0.35) {
+      p.poly([...bumpPts, [ncx - dir * 5.2 * u, ny + nry * 0.58], [ncx - dir * 5.2 * u, ny - nry * 0.58]], skinColor, 0);
+    }
+    p.stroke(bumpPts, (2.2 + 0.5 * profK) * u);
   } else {
-    p.arc(faceX + facingX * 3 * u, eyeY + 11.5 * u, 2.3 * u, 1.9 * u, 20, 160, 1.9 * u);
+    // Crisp, charming centered nose right between the two eyes (0°..58°)!
+    const ncx = faceX + facingX * 5.2 * u;
+    if (absF > 0.22) {
+      // Subtle directional 3/4 button-curve nose pointing toward facing side right between the eyes
+      const a0 = dir > 0 ? -62 : 118;
+      const a1 = dir > 0 ? 78 : 258;
+      p.arc(ncx, ny, (2.6 + absF * 1.4) * u, 3.1 * u, a0, a1, 2.2 * u);
+    } else {
+      p.arc(ncx, ny + 0.6 * u, 2.4 * u, 1.9 * u, 18, 162, 2.0 * u);
+    }
   }
 
-  // Push mouth gracefully closer to front cheek edge in side profile so profile face looks balanced & cute!
-  const mx = lerp(faceX + facingX * 3 * u, cx + Math.sign(facingX || 1) * headRx * 0.70, clamp((absF - 0.58) / 0.42, 0, 1));
+  // Mouth stays cleanly centered under the nose at 0°..62°, then glides gracefully to profile edge at 90°!
+  const mx = lerp(faceX + facingX * 3.2 * u, cx + dir * headRx * 0.66, profK);
   const fCol = facialHairColor;
 
   // 6. 10 BEARDS (Drawn BEFORE Mouth — strictly jaw/chin anchored so mouth expressions remain 100% readable!)

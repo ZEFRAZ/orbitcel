@@ -208,11 +208,13 @@ export function renderStudioCharacter2D(params: StudioRenderParams): void {
     });
   }
 
-  // Legs + Footwear (360° depth sorted)
+  const hasSkirtOrSarung = !isMannequin && studio.bottomKind !== 'trousers' && studio.bottomKind !== 'shorts';
+
+  // Legs + Footwear (360° depth sorted; ALWAYS stay strictly beneath cloth skirt/sarung so legs NEVER stab through fabric!)
   for (const side of ['left', 'right'] as const) {
     const leg = side === 'left' ? kin.leftLeg : kin.rightLeg;
     layers.push({
-      z: leg.z - 42,
+      z: hasSkirtOrSarung ? leg.z - 120 : leg.z - 42,
       draw: () => {
         p.setDepth(clamp((leg.z + 110) / 220, 0.15, 0.95));
         drawStudioLeg(p, leg, u, studio, isMannequin, kin.hipsYawDeg, kin.limbThickness);
@@ -220,12 +222,12 @@ export function renderStudioCharacter2D(params: StudioRenderParams): void {
     });
   }
 
-  // Optional Sarung / Skirt over upper legs (between legs and torso)
-  if (!isMannequin && studio.bottomKind !== 'trousers' && studio.bottomKind !== 'shorts') {
+  // Dynamic Multi-Bone Cloth Sarung / Skirt Rig over upper legs (cleanly wraps around knees & stride with zero collision!)
+  if (hasSkirtOrSarung) {
     layers.push({
-      z: -10,
+      z: -8,
       draw: () => {
-        p.setDepth(0.48);
+        p.setDepth(0.49);
         drawStudioBottomGarment({
           p,
           kin,

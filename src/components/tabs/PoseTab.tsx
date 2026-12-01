@@ -2,6 +2,7 @@ import React from 'react';
 import { Eye, FlipHorizontal2, Hand, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { HAND_GESTURE_OPTIONS, STATIC_POSE_PRESETS, createSampleCustomKeyframes, createZeroPose } from '../../data/presets';
 import { HandGestureId, InterpolationMode, JointPose, PhysicsState, PoseEditorState, TimelineState } from '../../types/workbench';
+import { VisualAccordion, VisualTileGrid, renderHandGestureThumb } from '../VisualPicker';
 
 interface PoseTabProps {
   poseEditor: PoseEditorState;
@@ -151,54 +152,30 @@ export const PoseTab: React.FC<PoseTabProps> = ({
         </div>
       </div>
 
-      {/* HAND GESTURES KIRI & KANAN */}
-      <div className="joint-group">
-        <div className="joint-group-title">Gestur Tangan 2D (6 Bentuk)</div>
-        <div className="control-grid-2">
-          <div>
-            <div className="field-label">
-              <span>Tangan Kiri</span>
-            </div>
-            <select
-              className="studio-select"
-              style={{ height: 30, fontSize: 11.5 }}
-              value={poseEditor.handGestures.left}
-              onChange={(e) =>
-                onPoseEditorChange({
-                  handGestures: { ...poseEditor.handGestures, left: e.target.value as HandGestureId },
-                })
-              }
-            >
-              {HAND_GESTURE_OPTIONS.map((hg) => (
-                <option key={hg.id} value={hg.id}>
-                  {hg.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <div className="field-label">
-              <span>Tangan Kanan</span>
-            </div>
-            <select
-              className="studio-select"
-              style={{ height: 30, fontSize: 11.5 }}
-              value={poseEditor.handGestures.right}
-              onChange={(e) =>
-                onPoseEditorChange({
-                  handGestures: { ...poseEditor.handGestures, right: e.target.value as HandGestureId },
-                })
-              }
-            >
-              {HAND_GESTURE_OPTIONS.map((hg) => (
-                <option key={hg.id} value={hg.id}>
-                  {hg.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </div>
+      {/* VISUAL HAND GESTURES KIRI & KANAN */}
+      <VisualAccordion
+        title="Gestur Tangan 2D (Visual)"
+        count={HAND_GESTURE_OPTIONS.length}
+        activeLabel={`Kiri: ${HAND_GESTURE_OPTIONS.find((h) => h.id === poseEditor.handGestures.left)?.label ?? ''} · Kanan: ${HAND_GESTURE_OPTIONS.find((h) => h.id === poseEditor.handGestures.right)?.label ?? ''}`}
+        activeThumb={renderHandGestureThumb(poseEditor.handGestures.right)}
+      >
+        <div className="section-heading" style={{ marginBottom: 4 }}>Tangan Kiri</div>
+        <VisualTileGrid
+          options={HAND_GESTURE_OPTIONS}
+          value={poseEditor.handGestures.left}
+          columns={3}
+          renderThumb={(id: HandGestureId) => renderHandGestureThumb(id)}
+          onChange={(left) => onPoseEditorChange({ handGestures: { ...poseEditor.handGestures, left } })}
+        />
+        <div className="section-heading" style={{ margin: '10px 0 4px' }}>Tangan Kanan</div>
+        <VisualTileGrid
+          options={HAND_GESTURE_OPTIONS}
+          value={poseEditor.handGestures.right}
+          columns={3}
+          renderThumb={(id: HandGestureId) => renderHandGestureThumb(id)}
+          onChange={(right) => onPoseEditorChange({ handGestures: { ...poseEditor.handGestures, right } })}
+        />
+      </VisualAccordion>
 
       {/* SQUASH-STRETCH & SECONDARY SPRING */}
       <div className="joint-group">

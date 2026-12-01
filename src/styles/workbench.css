@@ -67,13 +67,14 @@ body,
    HEADER BAR
    ============================================================================ */
 .header-bar {
-  height: 58px;
-  min-height: 58px;
-  padding: 0 18px;
+  min-height: 52px;
+  height: auto;
+  padding: 6px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -122,8 +123,9 @@ body,
 .header-center-pills {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .pill-group {
@@ -278,13 +280,14 @@ body,
 }
 
 .stage-toolbar {
-  height: 46px;
-  min-height: 46px;
-  padding: 0 14px;
+  min-height: 44px;
+  height: auto;
+  padding: 6px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   border-bottom: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.015);
 }
@@ -292,20 +295,23 @@ body,
 .stage-label-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
 }
 
 .stage-title {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 700;
   color: var(--text-secondary);
-  margin-right: 4px;
+  margin-right: 2px;
 }
 
 .angle-tabs {
   display: flex;
   align-items: center;
-  gap: 3px;
+  flex-wrap: wrap;
+  gap: 2px;
 }
 
 .angle-btn {
@@ -313,11 +319,12 @@ body,
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
-  padding: 5px 10px;
-  border-radius: 7px;
+  padding: 4px 8px;
+  border-radius: 6px;
   cursor: pointer;
+  white-space: nowrap;
   transition-property: background-color, color;
   transition-duration: 130ms;
 }
@@ -336,7 +343,8 @@ body,
 .stage-readout-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .angle-badge {

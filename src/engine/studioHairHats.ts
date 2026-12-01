@@ -67,20 +67,20 @@ export function drawHairBehindHead(opts: {
   const absF = Math.abs(facingX);
   const backDir = facingX >= 0 ? -1 : 1; // direction toward back of head when turned!
 
-  // 1. Long flowing back-hair drapes — shifts cleanly toward back of head in side profile!
+  // 1. Long flowing back-hair drapes — organically rounded crown-to-back shoulder flow (zero boxy top bar!)
   if (hs === 'long_straight_flow' || hs === 'hime_straight') {
-    const frontShift = -facingX * H.a * 0.42;
-    const hairW = H.a * lerp(covered ? 1.02 : 1.16, 0.88, absF * 0.45);
-    const botY = hc + H.b * (hs === 'hime_straight' ? 1.65 : 1.98);
-    const topY = covered ? hc - H.b * 0.24 : crown + 16 * u;
-    const leftEdge = cx + frontShift - hairW * (facingX < 0 ? 0.68 : 0.96);
-    const rightEdge = cx + frontShift + hairW * (facingX > 0 ? 0.68 : 0.96);
+    const frontShift = -facingX * H.a * 0.34;
+    const hairW = H.a * lerp(covered ? 1.02 : 1.15, 0.90, absF * 0.4);
+    const botY = hc + H.b * (hs === 'hime_straight' ? 1.65 : 1.96);
+    const topY = covered ? hc - H.b * 0.22 : crown + 16 * u;
+    const lX = cx + frontShift - hairW * (facingX < 0 ? 0.58 : 0.96);
+    const rX = cx + frontShift + hairW * (facingX > 0 ? 0.58 : 0.96);
+    const topArc = curve([lX + 6 * u, topY + 14 * u], [(lX + rX) * 0.5, topY - 12 * u], [rX - 6 * u, topY + 14 * u], 8);
     const pts: P2[] = [
-      [leftEdge, topY],
-      [rightEdge, topY],
-      [rightEdge + backDir * 10 * absF * u + sway, botY],
-      [(leftEdge + rightEdge) * 0.5 + sway * 0.8, botY + 8 * u],
-      [leftEdge + backDir * 10 * absF * u + sway, botY],
+      ...topArc,
+      [rX + backDir * 8 * absF * u + sway, botY],
+      [(lX + rX) * 0.5 + sway * 0.8, botY + 8 * u],
+      [lX + backDir * 8 * absF * u + sway, botY],
     ];
     p.shadedFill(pts, hCol, hDark, light, hairW);
     p.brushInkRing(pts, ow * 0.92, light, studio.seed + 71, 0.04);
@@ -88,20 +88,22 @@ export function drawHairBehindHead(opts: {
   }
 
   if (hs === 'long_wavy_flow') {
-    const frontShift = -facingX * H.a * 0.40;
-    const hairW = H.a * lerp(covered ? 1.04 : 1.24, 0.92, absF * 0.4);
-    const topY = covered ? hc - H.b * 0.22 : crown + 14 * u;
-    const botY = hc + H.b * 2.04;
-    const lX = cx + frontShift - hairW * (facingX < 0 ? 0.68 : 0.92);
-    const rX = cx + frontShift + hairW * (facingX > 0 ? 0.68 : 0.92);
-    const leftPts = curve([lX, topY], [lX - 16 * u, hc + H.b * 0.65], [lX - 6 * u + sway, botY], 8);
-    const rightPts = curve([rX + 6 * u + sway, botY], [rX + 16 * u, hc + H.b * 0.65], [rX, topY], 8);
+    const frontShift = -facingX * H.a * 0.32;
+    const hairW = H.a * lerp(covered ? 1.04 : 1.22, 0.94, absF * 0.38);
+    const topY = covered ? hc - H.b * 0.20 : crown + 14 * u;
+    const botY = hc + H.b * 2.02;
+    const lX = cx + frontShift - hairW * (facingX < 0 ? 0.56 : 0.92);
+    const rX = cx + frontShift + hairW * (facingX > 0 ? 0.56 : 0.92);
+    const topArc = curve([lX + 6 * u, topY + 16 * u], [(lX + rX) * 0.5, topY - 14 * u], [rX - 6 * u, topY + 16 * u], 8);
+    const rightPts = curve([rX - 6 * u, topY + 16 * u], [rX + 14 * u, hc + H.b * 0.72], [rX + 4 * u + sway, botY], 8);
+    const leftPts = curve([lX - 4 * u + sway, botY], [lX - 14 * u, hc + H.b * 0.72], [lX + 6 * u, topY + 16 * u], 8);
     const pts: P2[] = [
-      ...leftPts,
-      [lerp(lX, rX, 0.28) + sway, botY + 12 * u],
-      [(lX + rX) * 0.5 + sway * 0.8, botY + 4 * u],
-      [lerp(lX, rX, 0.72) + sway, botY + 12 * u],
+      ...topArc,
       ...rightPts,
+      [lerp(lX, rX, 0.72) + sway, botY + 11 * u],
+      [(lX + rX) * 0.5 + sway * 0.8, botY + 3 * u],
+      [lerp(lX, rX, 0.28) + sway, botY + 11 * u],
+      ...leftPts,
     ];
     p.shadedFill(pts, hCol, hDark, light, hairW);
     p.brushInkRing(pts, ow * 0.92, light, studio.seed + 72, 0.05);
@@ -535,16 +537,15 @@ export function drawHairClippedOnCranium(opts: {
       p.poly([...spikeOutline, [cx, cyCrown + 14 * u]], hCol, 0);
       p.stroke(spikeOutline, 3.0 * u);
     } else if (hs === 'wavy_nusantara' || hs === 'tousled_poet') {
-      // Soft expressive top cowlick seamlessly rooted into crown!
-      const tx = cx + facingX * 20 * u;
-      const ty = hc - H.b * 0.90;
-      const tuft: P2[] = [
-        [tx - 15 * u, ty + 4 * u],
-        ...curve([tx - 15 * u, ty + 4 * u], [tx + facingX * 6 * u, ty - 14 * u], [tx + facingX * 14 * u, ty - 11 * u], 5),
-        [tx + 12 * u, ty + 5 * u],
-      ];
-      p.poly([...tuft, [tx, ty + 11 * u]], hCol, 0);
-      p.stroke(tuft, 2.6 * u);
+      // Sculpted soft flowing crown wave rooted seamlessly into the head outline!
+      const dir = absF < 0.15 ? 1 : faceDir;
+      const baseY = hc - H.b * 0.84;
+      const startX = cx - dir * 18 * u;
+      const tipX = cx + dir * 24 * u;
+      const waveTop = curve([startX, baseY + 2 * u], [cx + dir * 4 * u, baseY - 22 * u], [tipX, baseY - 10 * u], 8);
+      const waveBot = curve([tipX, baseY - 10 * u], [cx + dir * 16 * u, baseY - 2 * u], [cx + dir * 8 * u, baseY + 6 * u], 5);
+      p.poly([...waveTop, ...waveBot, [startX, baseY + 6 * u]], hCol, 0);
+      p.stroke([...waveTop, ...waveBot], 2.7 * u);
     }
   }
 }
@@ -1182,13 +1183,20 @@ export function drawStudioHat360(opts: {
         [cx + 42 * u, yb - 30 * u],
         [cx + 46 * u, yb + 3 * u],
       ];
+      // When viewed from rear (>105°), draw visor poking subtly behind dome first!
+      const visorX = cx + facingX * 36 * u;
+      const visorW = lerp(39, 30, Math.abs(facingX)) * u;
+      if (frontCos <= -0.18 && Math.abs(facingX) > 0.25) {
+        p.ell(visorX, yb + 5 * u, visorW * 0.9, 7.5 * u, hAcc || shade(hMain, 0.78), ow * 0.85);
+      }
       p.shadedFill(dome, hMain, shade(hMain, 0.72), light, 46 * u);
       p.poly(dome, null, ow * 0.9);
       p.ell(cx, yb - 38 * u, 4 * u, 3 * u, hAcc, 1.4 * u);
-      if (frontCos > -0.3) {
-        p.ell(cx + facingX * 34 * u, yb + 5 * u, lerp(39, 30, Math.abs(facingX)) * u, 8 * u, hAcc || shade(hMain, 0.78), ow * 0.85);
+      if (frontCos > -0.18) {
+        p.ell(visorX, yb + 5 * u, visorW, 8.2 * u, hAcc || shade(hMain, 0.78), ow * 0.85);
       } else {
-        p.ell(cx - facingX * 4 * u, yb - 4 * u, 14 * u, 7 * u, '#444444', 1.8 * u);
+        // Back adjustable strap cutout
+        p.ell(cx - facingX * 10 * u, yb - 4 * u, 13 * u, 6.5 * u, '#3b3532', 1.8 * u);
       }
       break;
     }

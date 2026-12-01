@@ -58,6 +58,7 @@ interface InspectorPanelProps {
   onExportPng: () => void;
   onExportTurnaround: () => void;
   onExportSpriteSheet: () => void;
+  onExportMultiAngleAtlas: () => void;
   onExportVideo: () => void;
   onSavePresetJson: () => void;
   onCopyRemotionSpec: () => void;
@@ -110,6 +111,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
   onExportPng,
   onExportTurnaround,
   onExportSpriteSheet,
+  onExportMultiAngleAtlas,
   onExportVideo,
   onSavePresetJson,
   onCopyRemotionSpec,
@@ -245,6 +247,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
             onExportPng={onExportPng}
             onExportTurnaround={onExportTurnaround}
             onExportSpriteSheet={onExportSpriteSheet}
+            onExportMultiAngleAtlas={onExportMultiAngleAtlas}
             onExportVideo={onExportVideo}
             onSavePresetJson={onSavePresetJson}
             onCopyRemotionSpec={onCopyRemotionSpec}

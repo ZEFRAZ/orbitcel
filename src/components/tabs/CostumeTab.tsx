@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Box, Upload } from 'lucide-react';
+import { clearCustomGlbFromIndexedDb, saveCustomGlbToIndexedDb } from '../../engine/glbStorage';
 import {
   BEARD_OPTIONS,
   BODY_SHAPE_OPTIONS,
@@ -76,11 +77,11 @@ interface CostumeTabProps {
 }
 
 const FILTER_PILLS: Array<{ id: WardrobeFilter; label: string }> = [
-  { id: 'cast', label: 'Cast (20)' },
-  { id: 'hair_hat', label: 'Rambut & Topi' },
-  { id: 'face_hair', label: 'Kumis & Kacamata' },
-  { id: 'outfit', label: 'Baju & Pola' },
-  { id: 'props_3d', label: 'Prop 3D & Aksesori' },
+  { id: 'cast', label: 'Cast' },
+  { id: 'hair_hat', label: 'Kepala' },
+  { id: 'face_hair', label: 'Wajah' },
+  { id: 'outfit', label: 'Baju' },
+  { id: 'props_3d', label: 'Prop 3D' },
 ];
 
 function findLabel<T extends string>(options: Array<{ id: T; label: string }>, id: T): string {
@@ -115,10 +116,13 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
+        void clearCustomGlbFromIndexedDb();
         onPropCustomChange({
           renderMode: '2d',
           customImageDataUrl: reader.result,
           customImageName: file.name,
+          customGlbUrl: null,
+          customGlbName: null,
         });
       }
     };
@@ -130,10 +134,13 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
       URL.revokeObjectURL(propCustom.customGlbUrl);
     }
     const url = URL.createObjectURL(file);
+    void saveCustomGlbToIndexedDb(file);
     onPropCustomChange({
       renderMode: '3d',
       customGlbUrl: url,
       customGlbName: file.name,
+      customImageDataUrl: null,
+      customImageName: null,
     });
   };
 
@@ -543,6 +550,7 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
                 renderThumb={(id: PropId) => renderPropThumb(id)}
                 onChange={(prop) => {
                   if (propCustom.customGlbUrl) {
+                    void clearCustomGlbFromIndexedDb();
                     onPropCustomChange({ customGlbUrl: null, customGlbName: null });
                   }
                   onStudioChange({ prop });
@@ -586,7 +594,10 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
                 <button
                   type="button"
                   className="btn btn-sm btn-danger"
-                  onClick={() => onPropCustomChange({ customGlbUrl: null, customGlbName: null })}
+                  onClick={() => {
+                    void clearCustomGlbFromIndexedDb();
+                    onPropCustomChange({ customGlbUrl: null, customGlbName: null });
+                  }}
                 >
                   Hapus GLB
                 </button>

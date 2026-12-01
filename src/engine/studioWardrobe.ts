@@ -361,7 +361,21 @@ export function drawStudioArm(
   });
 }
 
-/** Draws cylindrical sarung or skirt garments over legs (supporting 6 bottom kinds × 9 bottom patterns!). */
+function sampleLimbPoint(leg: LimbSample25D, t: number): P2 {
+  const c = clamp(t, 0, 1);
+  if (c <= 0.5) {
+    const k = c * 2;
+    return [lerp(leg.p0[0], leg.p1[0], k), lerp(leg.p0[1], leg.p1[1], k)];
+  }
+  const k = (c - 0.5) * 2;
+  return [lerp(leg.p1[0], leg.p2[0], k), lerp(leg.p1[1], leg.p2[1], k)];
+}
+
+/**
+ * TRUE MULTI-BONE CLOTH SKIRT & SARUNG RIG (`waist -> mid-knee bone -> pleated hem bone`)!
+ * Dynamically expands around knees & ankles during walk/run/crouch/kick so legs NEVER collide through fabric,
+ * adds flowing secondary spring lag, vertical cloth fold ribs, under-hem shadow cavity, and sarung wiru seam!
+ */
 export function drawStudioBottomGarment(opts: {
   p: Pen2D;
   kin: CharacterKinematics25D;
@@ -378,33 +392,180 @@ export function drawStudioBottomGarment(opts: {
 
   const u = kin.u;
   const cx = kin.cx;
-  const strideShiftX = ((kin.leftLeg.p2[0] + kin.rightLeg.p2[0]) * 0.5 - cx) * 0.48;
-  const topY = kin.hipY - 8 * u;
-  const botY =
+  const absF = Math.abs(facingX);
+
+  const lenFrac =
     bk === 'sarung_setengah'
-      ? lerp(kin.hipY, kin.soleY, 0.44)
+      ? 0.46
       : bk === 'rok_aline'
-        ? lerp(kin.hipY, kin.soleY, 0.66)
+        ? 0.66
         : bk === 'rok_span'
-          ? lerp(kin.hipY, kin.soleY, 0.72)
-          : kin.soleY - 22 * u;
+          ? 0.74
+          : 0.87; // sarung_panjang reaches gracefully just above ankles/shoes
 
-  const topW = m.hipW * 1.32 * lerp(1.0, 0.82, Math.abs(facingX));
-  const flare = bk === 'rok_aline' ? 1.56 : bk === 'rok_span' ? 1.18 : 1.38;
-  const botW = m.hipW * flare * lerp(1.0, 0.82, Math.abs(facingX));
+  const topY = kin.hipY - 8 * u;
+  const restDrop = Math.max(40 * u, (kin.soleY - kin.hipY) * lenFrac);
+  const baseHemY = kin.hipY + restDrop;
 
-  const srPts: P2[] = [
-    [cx - topW, topY],
-    [cx + topW, topY],
-    [cx + botW + strideShiftX, botY],
-    [cx + strideShiftX, botY + 6 * u],
-    [cx - botW + strideShiftX, botY],
-  ];
+  // Sample BOTH leg chains at mid-cloth (knee zone) and hem-cloth to build dynamic cloth-bone envelope!
+  const midFrac = Math.min(0.52, lenFrac * 0.56);
+  const legMidL = sampleLimbPoint(kin.leftLeg, midFrac);
+  const legMidR = sampleLimbPoint(kin.rightLeg, midFrac);
+  const legHemL = sampleLimbPoint(kin.leftLeg, lenFrac);
+  const legHemR = sampleLimbPoint(kin.rightLeg, lenFrac);
 
+  const legPad = 12.5 * u * kin.limbThickness;
+  const sideSlim = lerp(1.0, 0.84, absF);
+  const waistW = m.hipW * 1.24 * sideSlim * kin.squashX;
+
+  const restMidW = m.hipW * (bk === 'rok_aline' ? 1.48 : bk === 'rok_span' ? 1.20 : 1.32) * sideSlim;
+  const restHemW = m.hipW * (bk === 'rok_aline' ? 1.72 : bk === 'rok_span' ? 1.15 : 1.38) * sideSlim;
+
+  // Cloth sway inertia driven by secondary spring + stride center shift
+  const strideCenterShift = ((legHemL[0] + legHemR[0]) * 0.5 - cx) * 0.34;
+  const springSway = clamp(kin.springLagPx * 0.78, -24 * u, 24 * u);
+  const swayMid = strideCenterShift * 0.48 + springSway * 0.36;
+  const swayHem = strideCenterShift + springSway * 0.82;
+
+  // Mid-cloth bone bounds (expands smoothly around raised/forward knees so thighs NEVER poke through!)
+  const maxMidSpan = m.hipW * (bk === 'rok_aline' ? 2.45 : bk === 'sarung_setengah' ? 2.25 : 2.15);
+  const rawMidMinX = Math.min(cx - restMidW + swayMid, legMidL[0] - legPad, legMidR[0] - legPad, kin.leftLeg.p1[0] - legPad * 0.88, kin.rightLeg.p1[0] - legPad * 0.88);
+  const rawMidMaxX = Math.max(cx + restMidW + swayMid, legMidL[0] + legPad, legMidR[0] + legPad, kin.leftLeg.p1[0] + legPad * 0.88, kin.rightLeg.p1[0] + legPad * 0.88);
+  const midMinX = Math.max(cx - maxMidSpan, rawMidMinX);
+  const midMaxX = Math.min(cx + maxMidSpan, rawMidMaxX);
+  const midY = lerp(topY, baseHemY, 0.52);
+
+  // Hem-cloth bone bounds (expands dynamically with stride + realistic woven fabric tension limit so sarung never tents!)
+  const flareBonus = bk === 'rok_aline' ? 11 * u : bk === 'sarung_setengah' ? 5 * u : 2.5 * u;
+  const maxHemSpan = m.hipW * (bk === 'rok_aline' ? 2.75 : bk === 'rok_span' ? 2.10 : 2.35);
+  const rawHemMinX = Math.min(cx - restHemW + swayHem, legHemL[0] - legPad - flareBonus, legHemR[0] - legPad - flareBonus);
+  const rawHemMaxX = Math.max(cx + restHemW + swayHem, legHemL[0] + legPad + flareBonus, legHemR[0] + legPad + flareBonus);
+  const hemMinX = Math.max(cx - maxHemSpan, rawHemMinX);
+  const hemMaxX = Math.min(cx + maxHemSpan, rawHemMaxX);
+
+  // Dynamic cloth hem lift when a knee/foot kicks or lifts (plus higher hem lift on wide sprint so ankles/shoes peek out!)
+  const strideSpread = Math.abs(legHemL[0] - legHemR[0]);
+  const sprintLift = bk === 'sarung_panjang' ? clamp((strideSpread - 48 * u) * 0.24, 0, 22 * u) : 0;
+  const leftEdgeLegY = legHemL[0] <= legHemR[0] ? legHemL[1] : legHemR[1];
+  const rightEdgeLegY = legHemL[0] <= legHemR[0] ? legHemR[1] : legHemL[1];
+  const hemLiftL = clamp((baseHemY - leftEdgeLegY) * 0.36, -6 * u, 26 * u) + sprintLift;
+  const hemLiftR = clamp((baseHemY - rightEdgeLegY) * 0.36, -6 * u, 26 * u) + sprintLift;
+  const hemYL = Math.min(kin.soleY - 14 * u, baseHemY - hemLiftL);
+  const hemYR = Math.min(kin.soleY - 14 * u, baseHemY - hemLiftR);
+
+  // Build smooth curved left & right cloth silhouettes
+  const wL: P2 = [cx - waistW, topY];
+  const wR: P2 = [cx + waistW, topY];
+  const leftEdge = curve(wL, [midMinX, midY], [hemMinX, hemYL], 9);
+  const rightEdge = curve([hemMaxX, hemYR], [midMaxX, midY], wR, 9);
+
+  // Build organic pleated / draped bottom hem wave
+  const hemPts: P2[] = [];
+  const pleatCount = bk === 'rok_aline' ? 4 : bk === 'sarung_setengah' ? 3 : 2;
+  const hemSteps = pleatCount * 4;
+  const pleatAmp = (bk === 'rok_aline' ? 4.4 : bk === 'rok_span' ? 1.8 : 2.6) * u * (1 + clamp(strideSpread / (90 * u), 0, 0.5));
+
+  for (let i = 1; i < hemSteps; i++) {
+    const t = i / hemSteps;
+    const hx = lerp(hemMinX, hemMaxX, t);
+    const archY = Math.sin(t * Math.PI) * (bk === 'rok_aline' ? 7.5 : 5.5) * u;
+    const waveY = Math.sin(t * Math.PI * pleatCount * 2) * pleatAmp;
+    const hy = lerp(hemYL, hemYR, t) + archY + waveY;
+    hemPts.push([hx, hy]);
+  }
+
+  const clothPts: P2[] = [...leftEdge, ...hemPts, ...rightEdge];
+  const clothCx = (hemMinX + hemMaxX) * 0.5;
+  const clothHalfW = Math.max(waistW, (hemMaxX - hemMinX) * 0.5);
+  const avgHemY = (hemYL + hemYR) * 0.5;
+
+  // 1. Subtle dark interior under-hem shadow cavity (creates authentic 3D hollow skirt/sarung depth around ankles!)
+  if (p.pass === 'cel' && bk !== 'rok_span') {
+    const innerPts: P2[] = [
+      [hemMinX + 4 * u, hemYL - 2 * u],
+      ...hemPts,
+      [hemMaxX - 4 * u, hemYR - 2 * u],
+      [clothCx, avgHemY - 8 * u],
+    ];
+    p.poly(innerPts, shade(studio.bottomColor, 0.42), 0);
+  }
+
+  // 2. Main directional shaded cloth fill
   const bCol = studio.bottomColor;
-  p.gradFill(srPts, bCol, shade(bCol, 0.7), light);
-  drawBottomPatternCylindrical(p, srPts, studio.bottomPattern, cx + strideShiftX * 0.4, topY, botY, botW, u, bodyYawRad, studio.hatAccent || '#f2c85b');
-  p.brushInkRing(srPts, ow * 0.9, light, studio.seed + 29, 0.04);
+  p.gradFill(clothPts, shade(bCol, 1.03), shade(bCol, 0.68), light);
+
+  // 3. Cylindrical fabric pattern + dynamic cloth-bone fold shading + sarung wiru seam inside clipped cloth!
+  drawBottomPatternCylindrical(
+    p,
+    clothPts,
+    studio.bottomPattern,
+    clothCx,
+    topY,
+    avgHemY + 8 * u,
+    clothHalfW * 0.94,
+    u,
+    bodyYawRad,
+    studio.hatAccent || '#f2c85b'
+  );
+
+  p.clip(clothPts, () => {
+    if (p.pass === 'cel') {
+      const g = p.g;
+      // Dynamic cloth-bone vertical pleat fold shadows fanning from waist -> hem valleys!
+      const folds = bk === 'rok_aline' ? [-0.56, -0.18, 0.22, 0.58] : [-0.45, 0.04, 0.48];
+      for (const f of folds) {
+        const tx = cx + f * waistW * 0.85;
+        const bx = lerp(hemMinX, hemMaxX, (f + 1) * 0.5);
+        const wBot = (bk === 'rok_aline' ? 9.5 : 7.0) * u;
+        g.save();
+        g.fillStyle = 'rgba(28, 16, 40, 0.14)';
+        g.beginPath();
+        g.moveTo(tx - 1.5 * u, topY + 6 * u);
+        g.lineTo(tx + 2.0 * u, topY + 6 * u);
+        g.lineTo(bx + wBot, avgHemY + 12 * u);
+        g.lineTo(bx - wBot * 0.45, avgHemY + 12 * u);
+        g.closePath();
+        g.fill();
+        g.restore();
+      }
+
+      // Soft highlight ridge along the forward-facing knee bulge!
+      const leadLeg = kin.leftLeg.z >= kin.rightLeg.z ? kin.leftLeg : kin.rightLeg;
+      const kneeX = clamp(leadLeg.p1[0], hemMinX + 10 * u, hemMaxX - 10 * u);
+      g.save();
+      g.fillStyle = 'rgba(255, 250, 236, 0.12)';
+      g.beginPath();
+      g.ellipse(kneeX, midY + 4 * u, 14 * u, (avgHemY - topY) * 0.34, 0, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+
+      // Tailored waistband fold (lipatan sarung or rok waistband)
+      p.poly(
+        [
+          [cx - waistW * 1.15, topY - 2 * u],
+          [cx + waistW * 1.15, topY - 2 * u],
+          [cx + waistW * 1.15, topY + 10 * u],
+          [cx - waistW * 1.15, topY + 10 * u],
+        ],
+        shade(bCol, 0.82),
+        1.8 * u
+      );
+    }
+
+    // Classic cylindrical sarung overlapping pleat seam (wiru) or rok span front slit!
+    if ((bk === 'sarung_panjang' || bk === 'sarung_setengah' || bk === 'rok_span') && p.pass !== 'depth') {
+      const a = rad(14) - bodyYawRad;
+      if (Math.cos(a) > 0.05) {
+        const sxTop = cx + waistW * 0.9 * Math.sin(a);
+        const sxBot = clothCx + clothHalfW * 0.78 * Math.sin(a);
+        const startY = bk === 'rok_span' ? lerp(topY, avgHemY, 0.56) : topY + 9 * u;
+        p.stroke(curve([sxTop, startY], [lerp(sxTop, sxBot, 0.5) + swayMid * 0.25, midY], [sxBot, avgHemY + 10 * u], 6), 2.3 * u);
+      }
+    }
+  });
+
+  // 4. Variable-width cel ink outline around the flowing cloth silhouette
+  p.brushInkRing(clothPts, ow * 0.92, light, studio.seed + 29, 0.045);
 }
 
 function drawBottomPatternCylindrical(

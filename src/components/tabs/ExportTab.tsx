@@ -26,6 +26,7 @@ interface ExportTabProps {
   onExportPng: () => void;
   onExportTurnaround: () => void;
   onExportSpriteSheet: () => void;
+  onExportMultiAngleAtlas: () => void;
   onExportVideo: () => void;
   onSavePresetJson: () => void;
   onCopyRemotionSpec: () => void;
@@ -58,6 +59,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
   onExportPng,
   onExportTurnaround,
   onExportSpriteSheet,
+  onExportMultiAngleAtlas,
   onExportVideo,
   onSavePresetJson,
   onCopyRemotionSpec,
@@ -277,12 +279,27 @@ export const ExportTab: React.FC<ExportTabProps> = ({
           onClick={onExportSpriteSheet}
         >
           <div>
-            <div className="export-meta-title">Unduh Sprite Sheet PNG + JSON</div>
+            <div className="export-meta-title">Unduh Sprite Sheet 1 Sudut (PNG + JSON)</div>
             <div className="export-meta-sub">
-              Siap tempel ke Remotion, Three.js, Blender, Unity, atau After Effects
+              Siap tempel ke Remotion, Blender, Unity, atau After Effects
             </div>
           </div>
           <Grid2X2 size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+        </button>
+
+        <button
+          type="button"
+          className="export-action-btn primary"
+          disabled={isRecording}
+          onClick={onExportMultiAngleAtlas}
+        >
+          <div>
+            <div className="export-meta-title">Unduh Atlas 360° (8 Sudut × N Frame)</div>
+            <div className="export-meta-sub">
+              Untuk kamera 3D bebas berputar via &lt;OrbitcelBillboard3D /&gt; di Three.js
+            </div>
+          </div>
+          <LayoutGrid size={18} style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
         </button>
       </div>
 

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Box, Eye, Hand, Pause, Play, Plus, Repeat, RotateCw, SkipBack, SkipForward } from 'lucide-react';
 import { MOTION_CLIP_MAP } from '../data/presets';
 import {
@@ -77,14 +77,34 @@ export const StageViewport: React.FC<StageViewportProps> = React.memo(({
 }) => {
   const trackWrapRef = useRef<HTMLDivElement>(null);
   const [draggingKfId, setDraggingKfId] = useState<string | null>(null);
+  const [targetYawHint, setTargetYawHint] = useState<number | null>(null);
 
   const totalFrames =
     timeline.mode === 'custom'
       ? Math.max(8, timeline.customTotalFrames)
       : MOTION_CLIP_MAP[timeline.clip].totalFrames;
 
+  // Keep imperative scrubber clamped cleanly when switching clips with different lengths!
+  useEffect(() => {
+    if (liveRefs.scrubberRef.current) {
+      const clamped = Math.min(totalFrames - 1, Math.max(0, Math.floor(timeline.currentFrame)));
+      liveRefs.scrubberRef.current.max = String(Math.max(1, totalFrames - 1));
+      liveRefs.scrubberRef.current.value = String(clamped);
+    }
+    if (liveRefs.frameCounterRef.current) {
+      const clamped = Math.min(totalFrames - 1, Math.max(0, Math.floor(timeline.currentFrame)));
+      liveRefs.frameCounterRef.current.textContent = `${clamped + 1} / ${totalFrames}`;
+    }
+  }, [totalFrames, timeline.currentFrame, liveRefs]);
+
+  useEffect(() => {
+    setTargetYawHint(null);
+  }, [camera.yaw]);
+
+  const effectiveYawForHighlight = targetYawHint ?? camera.yaw;
+
   const isAngleActive = (targetYaw: number) => {
-    const diff = Math.abs((((camera.yaw - targetYaw) + 540) % 360) - 180);
+    const diff = Math.abs((((effectiveYawForHighlight - targetYaw) + 540) % 360) - 180);
     return diff <= 5;
   };
 
@@ -114,6 +134,7 @@ export const StageViewport: React.FC<StageViewportProps> = React.memo(({
                 type="button"
                 className={`angle-btn ${isAngleActive(a.yaw) ? 'active' : ''}`}
                 onClick={() => {
+                  setTargetYawHint(a.yaw);
                   onCameraChange({ autoTurntable: false });
                   onAnimateCameraTo(a.yaw);
                 }}
@@ -193,9 +214,11 @@ export const StageViewport: React.FC<StageViewportProps> = React.memo(({
         )}
         <canvas ref={canvasRef} className="stage-canvas" style={{ position: 'relative', zIndex: 1 }} />
         <div className="stage-overlay-hint">
-          {poseEditor.ikDragEnabled
-            ? 'Tarik ◆ siku/lutut atau ● tangan/kaki/pinggul/kepala · Seret kosong putar 360° · Scroll zoom'
-            : 'Seret horizontal putar 360° · Vertikal ubah elevasi · Scroll zoom · Klik 2× reset'}
+          {poseEditor.blendMode === 'override'
+            ? 'Mode Pose Manual Penuh aktif (klik Additive di tab Pose untuk putar animasi)'
+            : poseEditor.ikDragEnabled
+              ? 'Tarik ◆ siku/lutut atau ● tangan/kaki/pinggul/kepala · Seret kosong putar 360°'
+              : 'Seret horizontal putar 360° · Vertikal ubah elevasi · Scroll zoom · Klik 2× reset'}
         </div>
         <div className="stage-pass-chip">
           {PASS_LABELS[renderPass]} ·{' '}

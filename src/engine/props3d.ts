@@ -31,6 +31,8 @@ export class Props3DManager {
   public readonly rootGroup = new THREE.Group();
   private readonly socketGroup = new THREE.Group();
   private readonly propContainer = new THREE.Group();
+  private readonly handClaspGroup = new THREE.Group();
+  private readonly handClaspMat: THREE.MeshToonMaterial;
 
   private readonly gradientMap: THREE.DataTexture;
   private readonly outlineMat: THREE.MeshBasicMaterial;
@@ -71,6 +73,37 @@ export class Props3DManager {
     this.rootGroup.add(this.rimLight);
 
     this.socketGroup.add(this.propContainer);
+
+    // Foreground Cel-Shaded Hand-Grip Clasp (curled fingers + thumb wrapping cleanly IN FRONT of 3D handle!)
+    this.handClaspMat = this.toonMat(0xebb894);
+    const addFinger = (yOff: number, r: number, len: number) => {
+      const geo = new THREE.CapsuleGeometry(r, len, 4, 8);
+      const m = new THREE.Mesh(geo, this.handClaspMat);
+      m.userData.origMaterial = this.handClaspMat;
+      m.position.set(0, yOff, 0.048);
+      m.rotation.z = Math.PI / 2;
+      const out = new THREE.Mesh(geo, this.outlineMat);
+      out.userData.isOutline = true;
+      out.scale.setScalar(1.18);
+      m.add(out);
+      this.handClaspGroup.add(m);
+    };
+    addFinger(0.022, 0.017, 0.036);
+    addFinger(0.002, 0.017, 0.038);
+    addFinger(-0.018, 0.016, 0.034);
+    // Thumb crossing gently over top
+    const thumbGeo = new THREE.CapsuleGeometry(0.017, 0.030, 4, 8);
+    const thumb = new THREE.Mesh(thumbGeo, this.handClaspMat);
+    thumb.userData.origMaterial = this.handClaspMat;
+    thumb.position.set(0.015, 0.036, 0.056);
+    thumb.rotation.z = 0.55;
+    const thumbOut = new THREE.Mesh(thumbGeo, this.outlineMat);
+    thumbOut.userData.isOutline = true;
+    thumbOut.scale.setScalar(1.18);
+    thumb.add(thumbOut);
+    this.handClaspGroup.add(thumb);
+    this.socketGroup.add(this.handClaspGroup);
+
     this.rootGroup.add(this.socketGroup);
     scene.add(this.rootGroup);
   }
@@ -472,8 +505,19 @@ export class Props3DManager {
     mannequinMode: boolean;
     phaseTime: number;
     lightAngleDeg: number;
+    handColorHex?: string;
   }): void {
-    const { kin, activeProp, propCustom, cameraYawDeg, renderPass, mannequinMode, phaseTime, lightAngleDeg } = opts;
+    const {
+      kin,
+      activeProp,
+      propCustom,
+      cameraYawDeg,
+      renderPass,
+      mannequinMode,
+      phaseTime,
+      lightAngleDeg,
+      handColorHex = '#ebb894',
+    } = opts;
 
     const show = this.hasActive3DProp(activeProp, propCustom, mannequinMode);
     this.rootGroup.visible = show;
@@ -485,53 +529,41 @@ export class Props3DManager {
       return;
     }
 
-    // Update studio key light direction to match 2D cel lightAngle!
     const lRad = THREE.MathUtils.degToRad(lightAngleDeg);
     this.keyLight.position.set(Math.cos(lRad) * 3.5, 3.2, Math.sin(lRad) * 2.5 + 2.4);
 
-    // Pick socket anchor pixel & depth in 700x1050 design coordinates
     let anchorPt = kin.rightArm.p2;
     let socketDepthZ = kin.rightArm.z2;
-    let forearmDx = kin.rightArm.p2[0] - kin.rightArm.p1[0];
-    let forearmDy = kin.rightArm.p2[1] - kin.rightArm.p1[1];
+    let activeArm = kin.rightArm;
 
     switch (propCustom.attachSlot) {
       case 'leftHand':
         anchorPt = kin.leftArm.p2;
         socketDepthZ = kin.leftArm.z2;
-        forearmDx = kin.leftArm.p2[0] - kin.leftArm.p1[0];
-        forearmDy = kin.leftArm.p2[1] - kin.leftArm.p1[1];
+        activeArm = kin.leftArm;
         break;
       case 'head':
         anchorPt = [kin.cx, kin.headCenterY - kin.headRyHint * 0.95];
         socketDepthZ = 18;
-        forearmDx = 0;
-        forearmDy = -1;
         break;
       case 'torso':
         anchorPt = [kin.cx, (kin.torsoTopY + kin.hipY) * 0.52];
         socketDepthZ = 22;
-        forearmDx = 0;
-        forearmDy = -1;
         break;
       case 'back':
         anchorPt = [kin.cx, (kin.torsoTopY + kin.hipY) * 0.50];
         socketDepthZ = -35;
-        forearmDx = 0;
-        forearmDy = -1;
         break;
       case 'rightHand':
       default:
         break;
     }
 
-    // Convert 700x1050 pixel + custom pixel offsets to exact ActorCard local plane coordinates!
     const px = anchorPt[0] + propCustom.offsetX;
     const py = anchorPt[1] + propCustom.offsetY;
     const xLocal = ((px - CHAR_W * 0.5) / CHAR_W) * CARD_W;
     const yLocal = ((CHAR_SOLE_Y - py) / CHAR_H) * CARD_H;
 
-    // Layer front/back ordering vs 2D actorCard plane (renderOrder 2)
     const isBehind =
       propCustom.layerOrder === 'back' ||
       (propCustom.layerOrder === 'auto' && socketDepthZ < -14);
@@ -539,7 +571,6 @@ export class Props3DManager {
     const zBase = isBehind ? -0.22 : 0.20;
     const zLocal = zBase + (propCustom.offsetZ ?? 0) * 0.0038;
 
-    // Rotate actorCard local coordinates by camera yaw into Three.js world space!
     const yawRad = THREE.MathUtils.degToRad(cameraYawDeg);
     const cosY = Math.cos(yawRad);
     const sinY = Math.sin(yawRad);
@@ -550,23 +581,50 @@ export class Props3DManager {
       -xLocal * sinY + zLocal * cosY
     );
 
-    // Render order so front 3D props cleanly appear in front of actorCard, and back 3D props sit behind!
     const order = isBehind ? 1 : 4;
     this.propContainer.traverse((o) => {
       if (o instanceof THREE.Mesh) o.renderOrder = order;
     });
 
-    // True 3D orientation in world space so orbiting 360° reveals every real 3D face of the prop!
+    // True 3-Axis Forearm Orientation from rig25d's 3D local forearm vector (`p1Local3D -> p2Local3D`) + wrist pitch!
     const isHandSocket = propCustom.attachSlot === 'rightHand' || propCustom.attachSlot === 'leftHand';
-    const subtleSwingZ = isHandSocket ? Math.atan2(forearmDx, -forearmDy) * 0.22 : 0;
+    let armPitchX = 0;
+    let armSwingZ = 0;
+    if (isHandSocket) {
+      const vx = activeArm.p2Local3D[0] - activeArm.p1Local3D[0];
+      const vy = activeArm.p2Local3D[1] - activeArm.p1Local3D[1];
+      const vz = activeArm.p2Local3D[2] - activeArm.p1Local3D[2];
+      // Forearm hanging down is (0, -L, 0); forward raise gives +vz -> pitches prop forward naturally!
+      armPitchX = Math.atan2(vz, Math.max(8, -vy)) * 0.55 + THREE.MathUtils.degToRad(activeArm.wristPitchDeg ?? 0) * 0.7;
+      armSwingZ = Math.atan2(vx, Math.max(8, -vy)) * 0.42;
+    }
 
-    const rotX = THREE.MathUtils.degToRad(propCustom.rotXDeg ?? 0);
+    const rotX = THREE.MathUtils.degToRad(propCustom.rotXDeg ?? 0) + armPitchX;
     const rotY = THREE.MathUtils.degToRad(propCustom.rotYDeg ?? 0);
-    const rotZ = THREE.MathUtils.degToRad(-(propCustom.rotationDeg ?? 0)) + subtleSwingZ;
+    const rotZ = THREE.MathUtils.degToRad(-(propCustom.rotationDeg ?? 0)) + armSwingZ;
 
     this.propContainer.rotation.set(rotX, rotY, rotZ);
     const s = Math.max(0.25, propCustom.scale);
     this.propContainer.scale.setScalar(s);
+
+    // Sync Foreground Hand-Grip Clasp (wraps fingers IN FRONT of held 3D shaft/handle cleanly!)
+    const showClasp =
+      isHandSocket &&
+      !isBehind &&
+      !propCustom.customGlbUrl &&
+      activeProp !== 'crate' &&
+      activeProp !== 'laptop' &&
+      activeProp !== 'tea_tray';
+    this.handClaspGroup.visible = showClasp;
+    if (showClasp) {
+      this.handClaspMat.color.set(handColorHex);
+      this.handClaspGroup.rotation.set(0, yawRad, rotZ * 0.5);
+      this.handClaspGroup.scale.setScalar(0.85 + (s - 1) * 0.2);
+      this.handClaspGroup.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.renderOrder = 6;
+      });
+      this.applyRenderPassStyling(this.handClaspGroup, renderPass);
+    }
 
     // Animate cloth vertex ripple for 3D Merah Putih flag!
     if (activeProp === 'bendera_indonesia' && this.flagClothMesh && this.flagBasePositions) {
