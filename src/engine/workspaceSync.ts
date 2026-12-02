@@ -56,8 +56,10 @@ export interface SyncWorkspacePayload {
   slug: string;
   spriteBundle: SpriteSheetArtifactBundle;
   atlas360Bundle?: SpriteSheetArtifactBundle;
+  lipsyncBundle?: SpriteSheetArtifactBundle;
   characterSpecTs: string;
   remotionActorTsx: string;
+  lipSyncActorTsx?: string;
   billboard3DTs: string;
   presetJson: string;
 }
@@ -99,6 +101,14 @@ export async function syncBundleToAnimasiWorkspace(
     writtenPaths.push(`public/orbitcel/${atlasPng}`, `public/orbitcel/${atlasJson}`);
   }
 
+  if (payload.lipsyncBundle) {
+    const lsPng = `${payload.lipsyncBundle.baseName}.png`;
+    const lsJson = `${payload.lipsyncBundle.baseName}.json`;
+    await writeBlobFile(orbitcelPublicDir, lsPng, payload.lipsyncBundle.pngBlob);
+    await writeTextFile(orbitcelPublicDir, lsJson, payload.lipsyncBundle.manifestJson);
+    writtenPaths.push(`public/orbitcel/${lsPng}`, `public/orbitcel/${lsJson}`);
+  }
+
   const srcDir = await rootDir.getDirectoryHandle('src', { create: true });
   const charLibDir = await srcDir.getDirectoryHandle('character_library', { create: true });
   const exportsDir = await charLibDir.getDirectoryHandle('orbitcel_exports', { create: true });
@@ -113,6 +123,11 @@ export async function syncBundleToAnimasiWorkspace(
     `src/character_library/orbitcel_exports/OrbitcelActor.tsx`,
     `src/character_library/orbitcel_exports/OrbitcelBillboard3D.ts`
   );
+
+  if (payload.lipSyncActorTsx) {
+    await writeTextFile(exportsDir, 'OrbitcelLipSyncActor.tsx', payload.lipSyncActorTsx);
+    writtenPaths.push(`src/character_library/orbitcel_exports/OrbitcelLipSyncActor.tsx`);
+  }
 
   return { writtenPaths };
 }

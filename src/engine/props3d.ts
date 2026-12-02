@@ -212,6 +212,7 @@ export class Props3DManager {
     const mat = this.toonMat(color, opts);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.userData.origMaterial = mat;
+    mesh.userData.origColorHex = color;
     if (opts?.pos) mesh.position.set(...opts.pos);
     if (opts?.rot) mesh.rotation.set(...opts.rot);
     if (opts?.scale) mesh.scale.set(...opts.scale);
@@ -564,7 +565,8 @@ export class Props3DManager {
     this.activeMeshKey = null;
   }
 
-  private applyRenderPassStyling(group: THREE.Group, renderPass: RenderPassId): void {
+  private applyRenderPassStyling(group: THREE.Group, renderPass: RenderPassId, tintColor?: string | null): void {
+    const tintObj = tintColor ? new THREE.Color(tintColor) : null;
     group.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       if (obj.userData.isOutline) {
@@ -577,6 +579,14 @@ export class Props3DManager {
         obj.material = this.lineartFillMat;
       } else if (obj.userData.origMaterial) {
         obj.material = obj.userData.origMaterial;
+        const origHex = obj.userData.origColorHex as number | undefined;
+        if (origHex !== undefined && obj.material instanceof THREE.MeshToonMaterial) {
+          if (tintObj) {
+            obj.material.color.setHex(origHex).lerp(tintObj, 0.68);
+          } else {
+            obj.material.color.setHex(origHex);
+          }
+        }
       }
     });
   }
@@ -727,7 +737,7 @@ export class Props3DManager {
       posAttr.needsUpdate = true;
     }
 
-    this.applyRenderPassStyling(meshGroup, renderPass);
+    this.applyRenderPassStyling(meshGroup, renderPass, propCustom.tintColor);
   }
 
   private disposeGroup(group: THREE.Group): void {

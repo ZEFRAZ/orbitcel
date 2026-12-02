@@ -1579,6 +1579,7 @@ export const DEFAULT_PROP_CUSTOM: PropCustomizationState = {
   flipX: false,
   layerOrder: 'auto',
   autoPropPose: true,
+  tintColor: null,
   customImageDataUrl: null,
   customImageName: null,
   customGlbUrl: null,

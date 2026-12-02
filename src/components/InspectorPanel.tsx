@@ -149,7 +149,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = React.memo(({
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Sparkles size={12} />
-            ANIMASI STUDIO v6.0 · 60 FPS + 3D PROP
+            ANIMASI STUDIO v6.1 · 60 FPS + 3D PROP
           </span>
           <button
             type="button"

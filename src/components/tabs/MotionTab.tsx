@@ -10,7 +10,8 @@ import {
   StudioCostumeState,
   TimelineState,
 } from '../../types/workbench';
-import { VisualTileGrid, renderMotionThumb } from '../VisualPicker';
+import { VisualTileGrid } from '../VisualPicker';
+import { renderMotionThumb } from '../visualThumbs';
 
 type MotionCategoryFilter = 'Semua' | MotionClipMeta['category'];
 const CATEGORY_FILTERS: MotionCategoryFilter[] = ['Semua', 'Dasar', 'Akting', 'Aktivitas', 'Aksi'];

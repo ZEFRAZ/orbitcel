@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Eye, Hand, Pause, Play, Plus, Repeat, RotateCw, SkipBack, SkipForward } from 'lucide-react';
+import { Box, Eye, FlipHorizontal2, Hand, Pause, Play, Plus, Repeat, RotateCw, SkipBack, SkipForward } from 'lucide-react';
 import { MOTION_CLIP_MAP } from '../data/presets';
 import {
   AudioLipSyncEnvelope,
@@ -78,6 +78,7 @@ export const StageViewport: React.FC<StageViewportProps> = React.memo(({
   const trackWrapRef = useRef<HTMLDivElement>(null);
   const [draggingKfId, setDraggingKfId] = useState<string | null>(null);
   const [targetYawHint, setTargetYawHint] = useState<number | null>(null);
+  const [mirrorPreview, setMirrorPreview] = useState(false);
 
   const totalFrames =
     timeline.mode === 'custom'
@@ -175,6 +176,15 @@ export const StageViewport: React.FC<StageViewportProps> = React.memo(({
           </button>
           <button
             type="button"
+            className={`btn btn-sm ${mirrorPreview ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setMirrorPreview((m) => !m)}
+            title="Cermin horizontal (Flip Preview) untuk cek keseimbangan pose — tidak mengubah hasil ekspor"
+          >
+            <FlipHorizontal2 size={13} />
+            Cermin
+          </button>
+          <button
+            type="button"
             className="btn btn-sm btn-ghost"
             onClick={toggleProjection}
             title="Ganti proyeksi Orthographic (2D datar) atau Perspective (2.5D)"
@@ -212,7 +222,11 @@ export const StageViewport: React.FC<StageViewportProps> = React.memo(({
             }}
           />
         )}
-        <canvas ref={canvasRef} className="stage-canvas" style={{ position: 'relative', zIndex: 1 }} />
+        <canvas
+          ref={canvasRef}
+          className="stage-canvas"
+          style={{ position: 'relative', zIndex: 1, transform: mirrorPreview ? 'scaleX(-1)' : undefined }}
+        />
         <div className="stage-overlay-hint">
           {poseEditor.blendMode === 'override'
             ? 'Mode Pose Manual Penuh aktif (klik Additive di tab Pose untuk putar animasi)'

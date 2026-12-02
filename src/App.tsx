@@ -18,6 +18,7 @@ import { OrbitCelEngine } from './engine/orbitcelScene';
 import {
   generateOrbitcelBillboard3DCode,
   generateRemotionCharacterSpecCode,
+  generateRemotionLipSyncActorCode,
   generateRemotionOrbitcelActorCode,
 } from './engine/remotionBridge';
 import {
@@ -254,7 +255,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const el = audioElRef.current;
     if (!el || !audioEnvelope) return;
-    if (state.timeline.playing) {
+    if (state.timeline.playing && videoProgress === null) {
       const liveF = engineRef.current?.getCurrentFrame() ?? state.timeline.currentFrame;
       el.currentTime = (liveF / 24) % Math.max(0.1, audioEnvelope.durationSec);
       el.playbackRate = state.timeline.speed;
@@ -262,7 +263,14 @@ export const App: React.FC = () => {
     } else {
       el.pause();
     }
-  }, [state.timeline.playing, state.timeline.speed, state.timeline.currentFrame, audioEnvelope]);
+  }, [state.timeline.playing, state.timeline.speed, state.timeline.currentFrame, audioEnvelope, videoProgress]);
+
+  useEffect(() => {
+    return () => {
+      audioElRef.current?.pause();
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    };
+  }, []);
 
   const handleSelectStudioPreset = useCallback(
     (presetId: StudioPresetId) => {
@@ -396,6 +404,7 @@ export const App: React.FC = () => {
         const audio = new Audio(url);
         audio.loop = true;
         audioElRef.current = audio;
+        engineRef.current?.setAudioSourceUrl(url);
 
         setAudioEnvelope(env);
         commitState(
@@ -416,6 +425,7 @@ export const App: React.FC = () => {
   const handleClearAudio = useCallback(() => {
     audioElRef.current?.pause();
     audioElRef.current = null;
+    engineRef.current?.setAudioSourceUrl(null);
     if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
     audioUrlRef.current = null;
     setAudioEnvelope(null);
@@ -472,6 +482,8 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const addKeyframeRef = useRef<(opts?: { includeCamera?: boolean; easing?: InterpolationMode }) => void>(() => {});
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -496,6 +508,9 @@ export const App: React.FC = () => {
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
         handleStepFrame(1);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        addKeyframeRef.current({ includeCamera: true });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -568,10 +583,12 @@ export const App: React.FC = () => {
           },
         };
       }, 0);
-      showToast('Keyframe (+Pose, Ekspresi, Tangan & Kamera) tersimpan');
+      showToast('Keyframe (+Pose, Ekspresi, Tangan & Kamera) tersimpan (K)');
     },
     [commitState, showToast]
   );
+
+  addKeyframeRef.current = handleAddKeyframe;
 
   const handleMoveKeyframeFrame = useCallback((id: string, nextFrame: number) => {
     setState((prev) => ({
@@ -734,9 +751,11 @@ export const App: React.FC = () => {
     try {
       const spriteBundle = await engineRef.current.buildSpriteSheetBundle(state.exportSettings);
       const atlas360Bundle = await engineRef.current.buildMultiAngleAtlasBundle(state.exportSettings);
+      const lipsyncBundle = await engineRef.current.buildLipSyncSheetBundle(state.exportSettings);
       const slug = state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'character';
       const characterSpecTs = generateRemotionCharacterSpecCode(state, spriteBundle.baseName);
       const remotionActorTsx = generateRemotionOrbitcelActorCode(spriteBundle.baseName);
+      const lipSyncActorTsx = generateRemotionLipSyncActorCode(lipsyncBundle.baseName);
       const billboard3DTs = generateOrbitcelBillboard3DCode(atlas360Bundle.baseName);
       const presetJson = JSON.stringify(state, null, 2);
 
@@ -744,12 +763,14 @@ export const App: React.FC = () => {
         slug,
         spriteBundle,
         atlas360Bundle,
+        lipsyncBundle,
         characterSpecTs,
         remotionActorTsx,
+        lipSyncActorTsx,
         billboard3DTs,
         presetJson,
       });
-      showToast(`Berhasil menulis ${res.writtenPaths.length} file (termasuk Atlas 360° & Billboard3D) ke "${workspaceName}"!`);
+      showToast(`Berhasil menulis ${res.writtenPaths.length} file (Atlas 360° + Lip-Sync + Billboard3D) ke "${workspaceName}"!`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal menyinkronkan ke workspace');
     } finally {

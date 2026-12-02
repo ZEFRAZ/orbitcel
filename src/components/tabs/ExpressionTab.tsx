@@ -10,15 +10,14 @@ import {
   MicroFXState,
   MouthShapeId,
 } from '../../types/workbench';
+import { VisualAccordion, VisualTileGrid } from '../VisualPicker';
 import {
-  VisualAccordion,
-  VisualTileGrid,
   renderBrowThumb,
   renderExpressionPresetThumb,
   renderEyeThumb,
   renderMicroFxThumb,
   renderMouthThumb,
-} from '../VisualPicker';
+} from '../visualThumbs';
 
 interface ExpressionTabProps {
   expression: ExpressionState;

@@ -2,7 +2,8 @@ import React from 'react';
 import { Eye, FlipHorizontal2, Hand, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { HAND_GESTURE_OPTIONS, STATIC_POSE_PRESETS, createSampleCustomKeyframes, createZeroPose } from '../../data/presets';
 import { HandGestureId, InterpolationMode, JointPose, PhysicsState, PoseEditorState, TimelineState } from '../../types/workbench';
-import { VisualAccordion, VisualTileGrid, renderHandGestureThumb } from '../VisualPicker';
+import { VisualAccordion, VisualTileGrid } from '../VisualPicker';
+import { renderHandGestureThumb } from '../visualThumbs';
 
 interface PoseTabProps {
   poseEditor: PoseEditorState;

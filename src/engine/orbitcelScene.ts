@@ -82,6 +82,10 @@ export class OrbitCelEngine {
   private readonly charCanvas: HTMLCanvasElement;
   private readonly charCtx: CanvasRenderingContext2D;
   private readonly charTexture: THREE.CanvasTexture;
+  // Dedicated HD 2x export canvas & texture so offline exports NEVER resize or corrupt live WebGL2 texture!
+  private readonly exportCharCanvas: HTMLCanvasElement;
+  private readonly exportCharCtx: CanvasRenderingContext2D;
+  private readonly exportCharTexture: THREE.CanvasTexture;
   private readonly onionCanvas: HTMLCanvasElement;
   private readonly onionCtx: CanvasRenderingContext2D;
   private currentQualityMode: PerformanceQualityMode;
@@ -107,6 +111,7 @@ export class OrbitCelEngine {
 
   // Audio Lip-Sync & Secondary Physics State
   private lipSyncEnvelope: AudioLipSyncEnvelope | null = null;
+  private audioSourceUrl: string | null = null;
   private customPropImage: HTMLImageElement | null = null;
   private customPropUrlLoaded: string | null = null;
   private prevYawDeg = 0;
@@ -187,6 +192,16 @@ export class OrbitCelEngine {
     this.charTexture.minFilter = THREE.LinearFilter;
     this.charTexture.magFilter = THREE.LinearFilter;
     this.charTexture.generateMipmaps = false;
+
+    this.exportCharCanvas = document.createElement('canvas');
+    this.exportCharCanvas.width = CHAR_W * 2;
+    this.exportCharCanvas.height = CHAR_H * 2;
+    this.exportCharCtx = this.exportCharCanvas.getContext('2d')!;
+    this.exportCharTexture = new THREE.CanvasTexture(this.exportCharCanvas);
+    this.exportCharTexture.colorSpace = THREE.SRGBColorSpace;
+    this.exportCharTexture.minFilter = THREE.LinearFilter;
+    this.exportCharTexture.magFilter = THREE.LinearFilter;
+    this.exportCharTexture.generateMipmaps = false;
 
     const cardH = 2.68;
     const cardW = cardH * (CHAR_W / CHAR_H);
@@ -298,6 +313,10 @@ export class OrbitCelEngine {
   public setLipSyncEnvelope(env: AudioLipSyncEnvelope | null): void {
     this.lipSyncEnvelope = env;
     this.renderDirty = true;
+  }
+
+  public setAudioSourceUrl(url: string | null): void {
+    this.audioSourceUrl = url;
   }
 
   public updateState(next: WorkbenchState): void {
@@ -1043,60 +1062,57 @@ export class OrbitCelEngine {
     const fgCtx = fg.getContext('2d')!;
 
     if (use3D) {
-      // Composite ActorCard + real Three.js 3D prop via WebGL renderer synchronously!
-      const prevW = this.charCanvas.width;
-      const prevH = this.charCanvas.height;
-      const exportTexW = CHAR_W * 2;
-      const exportTexH = CHAR_H * 2;
-      if (prevW !== exportTexW || prevH !== exportTexH) {
-        this.charCanvas.width = exportTexW;
-        this.charCanvas.height = exportTexH;
-      }
-
-      const main = this.drawCharacterOntoContext(this.charCtx, exportTexW, exportTexH, {
-        yawDeg: targetYaw,
-        pitchDeg: targetPitch,
-        frameValue: fVal,
-        timeSec: fVal / BASE_ANIM_FPS,
-        pass: activePass,
-        disableBlend: true,
-        skipProp2D: true,
-      });
-      this.charTexture.needsUpdate = true;
-
-      this.props3D.syncTransform({
-        kin: main.kin,
-        activeProp: main.activeProp,
-        propCustom: this.state.propCustom,
-        cameraYawDeg: main.effYaw,
-        renderPass: activePass,
-        mannequinMode: this.state.studio.mannequinMode,
-        phaseTime: main.phase,
-        lightAngleDeg: this.state.style.sceneLightAngleDeg,
-        handColorHex: this.state.studio.gloves ? this.state.studio.gloveColor : this.state.studio.skinColor,
-      });
-
+      // Composite ActorCard (using dedicated HD 2x exportCharTexture so live WebGL2 charTexture is NEVER resized/corrupted!)
+      // + real Three.js 3D prop via WebGL renderer synchronously!
+      const exportTexW = this.exportCharCanvas.width;
+      const exportTexH = this.exportCharCanvas.height;
+      const cardMat = this.actorCard.material as THREE.MeshBasicMaterial;
       const prevFloorVis = this.floorGuideGroup.visible;
-      this.floorGuideGroup.visible = false;
 
-      this.renderer.setPixelRatio(1);
-      this.renderer.setSize(size, size, false);
-      this.updateCameraMatrices(1, main.effYaw, main.effPitch, 1.0);
-      this.renderer.render(this.worldScene, this.getActiveCamera());
+      try {
+        const main = this.drawCharacterOntoContext(this.exportCharCtx, exportTexW, exportTexH, {
+          yawDeg: targetYaw,
+          pitchDeg: targetPitch,
+          frameValue: fVal,
+          timeSec: fVal / BASE_ANIM_FPS,
+          pass: activePass,
+          disableBlend: true,
+          skipProp2D: true,
+        });
+        this.exportCharTexture.needsUpdate = true;
+        cardMat.map = this.exportCharTexture;
+        cardMat.needsUpdate = true;
 
-      // Synchronously capture rendered WebGL framebuffer (valid even with preserveDrawingBuffer: false!)
-      fgCtx.drawImage(this.renderer.domElement, 0, 0, size, size);
+        this.props3D.syncTransform({
+          kin: main.kin,
+          activeProp: main.activeProp,
+          propCustom: this.state.propCustom,
+          cameraYawDeg: main.effYaw,
+          renderPass: activePass,
+          mannequinMode: this.state.studio.mannequinMode,
+          phaseTime: main.phase,
+          lightAngleDeg: this.state.style.sceneLightAngleDeg,
+          handColorHex: this.state.studio.gloves ? this.state.studio.gloveColor : this.state.studio.skinColor,
+        });
 
-      // Restore live viewport sizing & texture
-      this.floorGuideGroup.visible = prevFloorVis;
-      if (prevW !== exportTexW || prevH !== exportTexH) {
-        this.charCanvas.width = prevW;
-        this.charCanvas.height = prevH;
+        this.floorGuideGroup.visible = false;
+        this.renderer.setPixelRatio(1);
+        this.renderer.setSize(size, size, false);
+        this.updateCameraMatrices(1, main.effYaw, main.effPitch, 1.0);
+        this.renderer.render(this.worldScene, this.getActiveCamera());
+
+        // Synchronously capture rendered WebGL framebuffer (valid even with preserveDrawingBuffer: false!)
+        fgCtx.drawImage(this.renderer.domElement, 0, 0, size, size);
+      } finally {
+        // Always restore live actor texture & viewport sizing cleanly!
+        cardMat.map = this.charTexture;
+        cardMat.needsUpdate = true;
+        this.floorGuideGroup.visible = prevFloorVis;
+        this.renderer.setPixelRatio(this.dpr);
+        this.renderer.setSize(this.viewWidth, this.viewHeight, false);
+        this.updateCameraMatrices(this.viewWidth / this.viewHeight);
+        this.renderDirty = true;
       }
-      this.renderer.setPixelRatio(this.dpr);
-      this.renderer.setSize(this.viewWidth, this.viewHeight, false);
-      this.updateCameraMatrices(this.viewWidth / this.viewHeight);
-      this.renderDirty = true;
     } else {
       this.drawCharacterOntoContext(fgCtx, size, size, {
         yawDeg: targetYaw,
@@ -1181,7 +1197,7 @@ export class OrbitCelEngine {
       ctx.fillStyle = settings.transparentBg ? '#2c2320' : isDark ? '#ece5d8' : '#2c2320';
       ctx.font = '700 24px "Plus Jakarta Sans", sans-serif';
       ctx.fillText(
-        `ORBITCEL v5.0 TURNAROUND — ${this.state.characterName.toUpperCase()}`,
+        `ORBITCEL v6.1 TURNAROUND — ${this.state.characterName.toUpperCase()}`,
         pad,
         42
       );
@@ -1415,10 +1431,10 @@ export class OrbitCelEngine {
   }
 
   /**
-   * Exports a 6-frame Lip-Sync Viseme Sprite Sheet (M / A / I / U / E / O) at the active angle
+   * Builds a 6-frame Lip-Sync Viseme Sprite Sheet bundle (M / A / I / U / E / O) at the active angle
    * + matching JSON manifest for 1-click dialogue lip-sync in Remotion, CapCut, or After Effects!
    */
-  public async exportLipSyncSheet(settings: ExportSettings): Promise<void> {
+  public async buildLipSyncSheetBundle(settings: ExportSettings): Promise<SpriteSheetArtifactBundle> {
     this.isExporting = true;
     const prevExpr = this.state.expression;
     const visemes: Array<{ code: string; label: string; mouthShape: ExpressionState['mouthShape'] }> = [
@@ -1481,7 +1497,7 @@ export class OrbitCelEngine {
       const manifest = {
         app: 'ORBITCEL',
         type: 'lipsync-viseme-sheet',
-        version: '6.0',
+        version: '6.1',
         character: this.state.characterName,
         yaw: yawInt,
         pitch: Math.round(this.livePitchDeg),
@@ -1498,25 +1514,36 @@ export class OrbitCelEngine {
         sheet.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Gagal membuat Lip-Sync Sheet PNG'))), 'image/png');
       });
 
-      const pngUrl = URL.createObjectURL(pngBlob);
-      const a1 = document.createElement('a');
-      a1.href = pngUrl;
-      a1.download = `${baseName}.png`;
-      a1.click();
-      setTimeout(() => URL.revokeObjectURL(pngUrl), 2500);
-
-      const jsonBlob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
-      const jsonUrl = URL.createObjectURL(jsonBlob);
-      const a2 = document.createElement('a');
-      a2.href = jsonUrl;
-      a2.download = `${baseName}.json`;
-      a2.click();
-      setTimeout(() => URL.revokeObjectURL(jsonUrl), 2500);
+      return {
+        pngBlob,
+        manifestJson: JSON.stringify(manifest, null, 2),
+        baseName,
+        manifest,
+      };
     } finally {
       this.state = { ...this.state, expression: prevExpr };
       this.isExporting = false;
       this.renderDirty = true;
     }
+  }
+
+  public async exportLipSyncSheet(settings: ExportSettings): Promise<void> {
+    const bundle = await this.buildLipSyncSheetBundle(settings);
+
+    const pngUrl = URL.createObjectURL(bundle.pngBlob);
+    const a1 = document.createElement('a');
+    a1.href = pngUrl;
+    a1.download = `${bundle.baseName}.png`;
+    a1.click();
+    setTimeout(() => URL.revokeObjectURL(pngUrl), 2500);
+
+    const jsonBlob = new Blob([bundle.manifestJson], { type: 'application/json' });
+    const jsonUrl = URL.createObjectURL(jsonBlob);
+    const a2 = document.createElement('a');
+    a2.href = jsonUrl;
+    a2.download = `${bundle.baseName}.json`;
+    a2.click();
+    setTimeout(() => URL.revokeObjectURL(jsonUrl), 2500);
   }
 
   public async exportVideoWebM(
@@ -1528,27 +1555,71 @@ export class OrbitCelEngine {
     }
 
     this.isExporting = true;
-    const size = Math.min(1024, settings.resolution);
+    // Clamp 60fps capture gently to 768px max on laptops for rock-solid zero-drift frame pacing!
+    const size = Math.min(settings.videoFps >= 60 ? 768 : 1024, settings.resolution);
     const fps = settings.videoFps;
     const totalAnimFrames = this.getTotalFrames();
-    const durationFrames =
+    const audioDur = this.lipSyncEnvelope?.durationSec ?? 0;
+    const baseLoopSec = totalAnimFrames / BASE_ANIM_FPS / Math.max(0.25, this.state.timeline.speed);
+    const targetSec =
       settings.videoMode === 'turntable'
-        ? fps * 3
-        : Math.max(fps, Math.round((totalAnimFrames / BASE_ANIM_FPS) * fps));
+        ? 3.0
+        : audioDur > 0.25 && this.state.expression.lipSync
+          ? Math.min(18, Math.max(baseLoopSec, audioDur))
+          : Math.max(1.0, baseLoopSec);
+    const durationFrames = Math.max(fps, Math.round(targetSec * fps));
 
     const recCanvas = document.createElement('canvas');
     recCanvas.width = size;
     recCanvas.height = size;
     const ctx = recCanvas.getContext('2d')!;
 
-    const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    // Prefer manual frame-paced captureStream(0) + track.requestFrame() to eliminate laptop drift!
+    const videoStream = recCanvas.captureStream(0);
+    const videoTrack = videoStream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+    const hasManualFrame = typeof videoTrack?.requestFrame === 'function';
+    const captureStream = hasManualFrame ? videoStream : recCanvas.captureStream(fps);
+
+    // Optional uploaded dialog audio muxing via Web Audio API!
+    let audioCtx: AudioContext | null = null;
+    let audioSourceNode: AudioBufferSourceNode | null = null;
+    const tracks: MediaStreamTrack[] = [...captureStream.getVideoTracks()];
+    let hasAudioTrack = false;
+
+    if (this.audioSourceUrl && this.state.expression.lipSync) {
+      try {
+        const AudioCtxCtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        audioCtx = new AudioCtxCtor();
+        const resp = await fetch(this.audioSourceUrl);
+        const arr = await resp.arrayBuffer();
+        const decoded = await audioCtx.decodeAudioData(arr);
+        const dest = audioCtx.createMediaStreamDestination();
+        audioSourceNode = audioCtx.createBufferSource();
+        audioSourceNode.buffer = decoded;
+        audioSourceNode.loop = true;
+        audioSourceNode.playbackRate.value = this.state.timeline.speed;
+        audioSourceNode.connect(dest);
+        for (const t of dest.stream.getAudioTracks()) {
+          tracks.push(t);
+          hasAudioTrack = true;
+        }
+      } catch {
+        audioCtx?.close().catch(() => {});
+        audioCtx = null;
+        audioSourceNode = null;
+      }
+    }
+
+    const combinedStream = new MediaStream(tracks);
+    const mimeCandidates = hasAudioTrack
+      ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm']
+      : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? 'video/webm';
 
-    const stream = recCanvas.captureStream(fps);
     const chunks: Blob[] = [];
-    const recorder = new MediaRecorder(stream, {
+    const recorder = new MediaRecorder(combinedStream, {
       mimeType,
-      videoBitsPerSecond: fps >= 60 ? 10_000_000 : 6_000_000,
+      videoBitsPerSecond: fps >= 60 ? 9_000_000 : 6_000_000,
     });
 
     recorder.ondataavailable = (e) => {
@@ -1560,14 +1631,19 @@ export class OrbitCelEngine {
     });
 
     recorder.start();
+    if (audioSourceNode) {
+      audioSourceNode.start(0);
+    }
     const startYaw = this.liveYawDeg;
+    const frameIntervalMs = 1000 / fps;
+    const recStartTime = performance.now();
 
     try {
       for (let i = 0; i < durationFrames; i++) {
         const progress = i / durationFrames;
         const sampleYaw = settings.videoMode === 'turntable' ? startYaw + progress * 360 : startYaw;
         const sampleAnimFrame =
-          settings.videoMode === 'turntable'
+          settings.videoMode === 'turntable' || (hasAudioTrack && audioDur > 0.25)
             ? (i / fps) * BASE_ANIM_FPS * this.state.timeline.speed
             : progress * totalAnimFrames;
 
@@ -1581,11 +1657,24 @@ export class OrbitCelEngine {
 
         ctx.clearRect(0, 0, size, size);
         ctx.drawImage(rendered, 0, 0, size, size);
+        if (hasManualFrame) {
+          videoTrack.requestFrame?.();
+        }
 
         onProgress(Math.round(((i + 1) / durationFrames) * 100));
-        await new Promise((r) => setTimeout(r, Math.max(8, Math.round(1000 / fps))));
+        // Drift-compensated pacing against wall clock so final video length matches exact FPS!
+        const nextDue = recStartTime + (i + 1) * frameIntervalMs;
+        const waitMs = Math.max(4, nextDue - performance.now());
+        await new Promise((r) => setTimeout(r, waitMs));
       }
 
+      if (audioSourceNode) {
+        try {
+          audioSourceNode.stop();
+        } catch {
+          // already stopped
+        }
+      }
       recorder.stop();
       await donePromise;
 
@@ -1594,10 +1683,11 @@ export class OrbitCelEngine {
       const slug = this.state.characterName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'character';
       const a = document.createElement('a');
       a.href = url;
-      a.download = `orbitcel_${slug}_${settings.videoMode}_${fps}fps.webm`;
+      a.download = `orbitcel_${slug}_${settings.videoMode}_${fps}fps${hasAudioTrack ? '_audio' : ''}.webm`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 3000);
     } finally {
+      audioCtx?.close().catch(() => {});
       this.isExporting = false;
       this.renderDirty = true;
     }
@@ -1617,6 +1707,7 @@ export class OrbitCelEngine {
     this.unbindEvents();
     this.props3D.dispose();
     this.charTexture.dispose();
+    this.exportCharTexture.dispose();
     this.actorCard.geometry.dispose();
     (this.actorCard.material as THREE.Material).dispose();
     this.floorGuideGroup.traverse((o) => {

@@ -342,6 +342,7 @@ export interface PropCustomizationState {
   flipX: boolean;
   layerOrder: 'auto' | 'front' | 'back';
   autoPropPose?: boolean;
+  tintColor?: string | null;
   customImageDataUrl: string | null;
   customImageName: string | null;
   customGlbUrl: string | null;

@@ -77,10 +77,21 @@ export function buildRemotionCharacterSpec(state: WorkbenchState): Record<string
     pocketWatch: s.pocketWatch || undefined,
     diagonalTenunShawl: s.diagonalShawl || undefined,
     shawlColor: s.shoulderShawl ? s.secondaryColor : undefined,
-    apronColor: s.apron ? '#f2ede0' : undefined,
+    apronColor: s.apron ? (s.torsoPattern === 'daster_bunga' ? '#4aa873' : '#f2ede0') : undefined,
     furCollar: s.furCollar || undefined,
     capeColor: s.cape ? s.capeColor : undefined,
     slingBasket: s.slingBag || undefined,
+    handukBahu: s.handukBahu || undefined,
+    selempangHansip: s.selempangHansip || undefined,
+    plesterPipi: s.plesterPipi || undefined,
+    tahiLalat: s.tahiLalat || undefined,
+    keriputUsia: s.keriputUsia || undefined,
+    kantungMata: s.kantungMata || undefined,
+    bintikStubble: s.bintikStubble || undefined,
+    buluMata: s.buluMata || undefined,
+    pipiGembung: s.pipiGembung || undefined,
+    chestText: s.chestText?.trim() || undefined,
+    hatText: s.hatText?.trim() || undefined,
     cravat: s.collarTie === 'none' ? undefined : s.collarTie,
     armPose: 'relaxed_stand',
   };
@@ -96,7 +107,7 @@ export function generateRemotionCharacterSpecCode(
   const spriteSection = spriteBaseName
     ? `\nexport const ${id}_SPRITE = {\n  sheetSrc: 'orbitcel/${spriteBaseName}.png',\n  manifestSrc: 'orbitcel/${spriteBaseName}.json',\n  columns: ${state.exportSettings.spriteCols},\n  frameCount: ${state.exportSettings.spriteFrames},\n  fps: ${state.exportSettings.videoFps},\n} as const;\n`
     : '';
-  return `// Diekspor otomatis dari ORBITCEL v5.0 → siap dipakai di ANIMASI_2d_3d\nexport const ${id}_SPEC = ${JSON.stringify(
+  return `// Diekspor otomatis dari ORBITCEL v6.1 → siap dipakai di ANIMASI_2d_3d\nexport const ${id}_SPEC = ${JSON.stringify(
     clean,
     null,
     2
@@ -184,6 +195,60 @@ export const OrbitcelActor: React.FC<OrbitcelActorProps> = ({
         }%\`,
         backgroundRepeat: 'no-repeat',
         imageRendering: 'auto',
+        pointerEvents: 'none',
+      }}
+    />
+  );
+};
+`;
+}
+
+/**
+ * Generates a drop-in Remotion 6-Viseme Lip-Sync Actor (`OrbitcelLipSyncActor.tsx`)
+ * that swaps cleanly between M / A / I / U / E / O mouth frames in dialogue scenes!
+ */
+export function generateRemotionLipSyncActorCode(exampleBaseName = 'orbitcel_karakter_lipsync_6viseme_0deg'): string {
+  return `import React from 'react';
+import { staticFile } from 'remotion';
+
+export type OrbitcelVisemeCode = 'M' | 'A' | 'I' | 'U' | 'E' | 'O';
+const VISEME_INDEX: Record<OrbitcelVisemeCode, number> = { M: 0, A: 1, I: 2, U: 3, E: 4, O: 5 };
+
+export interface OrbitcelLipSyncActorProps {
+  /** Path relatif di public/, misal: "orbitcel/${exampleBaseName}.png" */
+  sheetSrc: string;
+  /** Kode viseme aktif ("M" | "A" | "I" | "U" | "E" | "O") atau indeks 0..5 */
+  viseme: OrbitcelVisemeCode | number;
+  size?: number;
+  x?: number;
+  y?: number;
+  flipX?: boolean;
+  scale?: number;
+}
+
+export const OrbitcelLipSyncActor: React.FC<OrbitcelLipSyncActorProps> = ({
+  sheetSrc,
+  viseme,
+  size = 420,
+  x = 0,
+  y = 0,
+  flipX = false,
+  scale = 1,
+}) => {
+  const idx = typeof viseme === 'number' ? Math.max(0, Math.min(5, Math.floor(viseme))) : (VISEME_INDEX[viseme] ?? 0);
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: x,
+        top: y,
+        width: size,
+        height: size,
+        transform: \`translate(-50%, -100%) scale(\${flipX ? -scale : scale}, \${scale})\`,
+        backgroundImage: \`url(\${staticFile(sheetSrc)})\`,
+        backgroundSize: '600% 100%',
+        backgroundPosition: \`\${(idx / 5) * 100}% 0%\`,
+        backgroundRepeat: 'no-repeat',
         pointerEvents: 'none',
       }}
     />

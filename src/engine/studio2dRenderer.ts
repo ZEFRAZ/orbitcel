@@ -251,12 +251,24 @@ export function renderStudioCharacter2D(params: StudioRenderParams): void {
     },
   });
 
-  // Arms + 5 Sleeves + 6 Hand Gestures
+  // Head + 27 Hairstyles (behind + volumetric rising) + 31 Hats + 16D Face & Micro-FX
+  const headZ = Math.max(26, capeSortZ > -900 && bodyFrontCos < -0.15 ? capeSortZ + 20 : 26);
+
+  // Arms + 5 Sleeves + 6 Hand Gestures (smart 3D hand-vs-head depth sorting!)
   for (const side of ['left', 'right'] as const) {
     const arm = side === 'left' ? kin.leftArm : kin.rightArm;
     const gesture = side === 'left' ? handGestures.left : handGestures.right;
+    const nearHeadY = arm.p2[1] < kin.chinY + 34 * u;
+    let armSortZ = arm.z + 10;
+    if (nearHeadY) {
+      // Hand forward of face plane (whisper-lean, phone-call, pointing toward viewer) renders IN FRONT of chin/mouth;
+      // Hand beside/behind head plane (scratch-head behind ear) stays cleanly BEHIND skull!
+      armSortZ = arm.z2 > 18 ? Math.max(headZ + 6, arm.z2 + 12) : Math.min(headZ - 6, armSortZ);
+    } else if (arm.z2 > 22) {
+      armSortZ = Math.max(armSortZ, arm.z2 * 0.65 + 10);
+    }
     layers.push({
-      z: arm.z + 10,
+      z: armSortZ,
       draw: () => {
         p.setDepth(clamp((arm.z + 110) / 220, 0.2, 0.98));
         drawStudioArm(p, arm, side, m.armW, u, studio, isMannequin, bodyFrontCos, kin.limbThickness, gesture);
@@ -264,8 +276,6 @@ export function renderStudioCharacter2D(params: StudioRenderParams): void {
     });
   }
 
-  // Head + 24 Hairstyles (behind + cranium-clipped) + 30 Hats + 16D Face & Micro-FX
-  const headZ = Math.max(26, capeSortZ > -900 && bodyFrontCos < -0.15 ? capeSortZ + 20 : 26);
   layers.push({
     z: headZ,
     draw: () => {

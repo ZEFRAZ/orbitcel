@@ -44,9 +44,8 @@ import {
   StudioTorsoPattern,
   StyleState,
 } from '../../types/workbench';
+import { VisualAccordion, VisualTileGrid } from '../VisualPicker';
 import {
-  VisualAccordion,
-  VisualTileGrid,
   renderBeardThumb,
   renderBodyShapeThumb,
   renderBottomThumb,
@@ -61,7 +60,7 @@ import {
   renderPresetThumb,
   renderPropThumb,
   renderSleeveThumb,
-} from '../VisualPicker';
+} from '../visualThumbs';
 
 type WardrobeFilter = 'cast' | 'hair_hat' | 'face_hair' | 'outfit' | 'props_3d';
 
@@ -721,6 +720,28 @@ export const CostumeTab: React.FC<CostumeTabProps> = ({
               checked={propCustom.autoPropPose !== false}
               onToggle={() => onPropCustomChange({ autoPropPose: propCustom.autoPropPose === false })}
             />
+
+            {propCustom.renderMode === '3d' && !propCustom.customGlbUrl && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <label className="color-chip" style={{ flex: 1 }}>
+                  <input
+                    type="color"
+                    value={propCustom.tintColor || '#d8a642'}
+                    onChange={(e) => onPropCustomChange({ tintColor: e.target.value })}
+                  />
+                  <span>{propCustom.tintColor ? 'Warna Prop 3D (Aktif)' : 'Warnai Prop 3D (Default)'}</span>
+                </label>
+                {propCustom.tintColor && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => onPropCustomChange({ tintColor: null })}
+                  >
+                    Asli
+                  </button>
+                )}
+              </div>
+            )}
 
             <VisualAccordion
               title="Pilih Objek 3D / Prop"
